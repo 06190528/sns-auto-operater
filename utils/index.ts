@@ -82,32 +82,6 @@ export function getProfilePath(email: string, env?: EnvironmentType): string {
 }
 
 /**
- * プロファイルパスからメールアドレスを抽出する
- *
- * @param profilePath プロファイルのパス
- * @returns メールアドレス、抽出できない場合は空文字列
- */
-export function getEmailFromProfilePath(profilePath: string): string {
-  try {
-    // パスの形式: profiles/{environment}/{safeId}/profile.zip
-    const parts = profilePath.split("/");
-    if (parts.length < 4) {
-      console.error("Invalid profile path format:", profilePath);
-      return "";
-    }
-
-    // 3番目の要素がsafeId
-    const safeId = parts[parts.length - 2];
-
-    // 安全なIDからメールアドレスを復元
-    return getEmailFromSafeId(safeId);
-  } catch (error) {
-    console.error("Failed to extract email from profile path:", error);
-    return "";
-  }
-}
-
-/**
  * メールアドレスから一時ファイルのパスを生成する
  *
  * @param email メールアドレス

@@ -3,7 +3,7 @@ import * as path from "path";
 import * as dotenv from "dotenv";
 import { TwitterAccount } from "../src/models/TwitterAccount";
 import { fetchAllAccounts } from "./userAccount";
-
+import { TwitterAutoOperator } from "./autoFollowUnfollow";
 // 環境変数をロード
 dotenv.config();
 
@@ -36,6 +36,11 @@ async function main(): Promise<void> {
     console.log(
       `${initializedAccounts.length}/${accounts.length}件のアカウントを初期化しました`
     );
+
+    for (const account of initializedAccounts) {
+      const operator = new TwitterAutoOperator(account);
+      await operator.initialize();
+    }
   } catch (error) {
     console.error("エラーが発生しました:", error);
   }

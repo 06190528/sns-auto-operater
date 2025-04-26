@@ -1,11 +1,6 @@
 import { db, admin } from "../../config/firebase";
 import { TwitterAccount as ITwitterAccount, FollowUser } from "../../types";
-import {
-  createSafeIdFromEmail,
-  getEmailFromSafeId,
-  getProfilePath,
-  getEmailFromProfilePath,
-} from "../../utils";
+import { createSafeIdFromEmail } from "../../utils";
 
 /**
  * Twitterアカウントを管理するクラス
