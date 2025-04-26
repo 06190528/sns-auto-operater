@@ -51,14 +51,34 @@ export function getEmailFromSafeId(safeId: string): string {
 }
 
 /**
- * メールアドレスからプロファイルのパスを生成する
- *
- * @param email メールアドレス
- * @returns Firebase Storageのパス
+ * 環境タイプを定義
  */
-export function getProfilePath(email: string): string {
+export enum EnvironmentType {
+  LOCAL = "local",
+  CLOUD = "cloud",
+}
+
+/**
+ * 現在の環境を取得
+ * 環境変数NODE_ENVが'production'の場合はクラウド環境と判定
+ * @returns 環境タイプ
+ */
+export function getCurrentEnvironment(): EnvironmentType {
+  return process.env.NODE_ENV === "production"
+    ? EnvironmentType.CLOUD
+    : EnvironmentType.LOCAL;
+}
+
+/**
+ * メールアドレスからプロファイルのStorageパスを生成
+ * @param email メールアドレス
+ * @param env 環境タイプ（省略時は現在の環境を使用）
+ * @returns Storageパス
+ */
+export function getProfilePath(email: string, env?: EnvironmentType): string {
+  const environment = env || getCurrentEnvironment();
   const safeId = createSafeIdFromEmail(email);
-  return `profiles/${safeId}-profile.zip`;
+  return `profiles/${environment}/${safeId}/profile.zip`;
 }
 
 /**
@@ -69,11 +89,15 @@ export function getProfilePath(email: string): string {
  */
 export function getEmailFromProfilePath(profilePath: string): string {
   try {
-    // パスからファイル名を抽出
-    const filename = profilePath.split("/").pop() || "";
+    // パスの形式: profiles/{environment}/{safeId}/profile.zip
+    const parts = profilePath.split("/");
+    if (parts.length < 4) {
+      console.error("Invalid profile path format:", profilePath);
+      return "";
+    }
 
-    // ファイル名から拡張子と "-profile" サフィックスを削除
-    const safeId = filename.replace(/-profile\.zip$/, "");
+    // 3番目の要素がsafeId
+    const safeId = parts[parts.length - 2];
 
     // 安全なIDからメールアドレスを復元
     return getEmailFromSafeId(safeId);

@@ -6,10 +6,9 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/scripts/index.js",
+    "start:prod": "NODE_ENV=production node dist/scripts/index.js",
     "dev": "ts-node scripts/index.ts",
-    "save-cookies": "ts-node scripts/saveCookies.ts",
-    "login": "ts-node scripts/loginWithCookies.ts",
-    "user": "ts-node scripts/userAccount.ts"
+    "prod": "NODE_ENV=production ts-node scripts/index.ts"
   },
   "keywords": [
     "twitter",
