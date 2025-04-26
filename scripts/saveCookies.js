@@ -2,12 +2,7 @@ const puppeteer = require("puppeteer");
 const { saveCookies, saveAccountData } = require("../firebase/firestoreClient");
 require("dotenv").config();
 
-async function loginAndSaveCookie(email, password) {
-  const browser = await puppeteer.launch({
-    headless: false,
-    defaultViewport: null,
-  });
-
+async function loginAndSaveCookie(browser, email, password) {
   try {
     const page = await browser.newPage();
 
