@@ -62,6 +62,11 @@ export interface TwitterAccount {
    * Last update timestamp
    */
   updatedAt?: Date;
+
+  /**
+   * List of users followed by this account
+   */
+  followList?: FollowUser[];
 }
 
 /**

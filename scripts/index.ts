@@ -1,59 +1,52 @@
 import { execSync } from "child_process";
 import * as path from "path";
 import * as dotenv from "dotenv";
+import { TwitterAccount } from "../src/models/TwitterAccount";
+import { fetchAllAccounts } from "./userAccount";
 
 // 環境変数をロード
 dotenv.config();
-
-/**
- * 指定されたスクリプトを実行する
- * @param scriptName スクリプト名（拡張子なし）
- */
-async function runScript(scriptName: string): Promise<void> {
-  try {
-    console.log(`Running ${scriptName}...`);
-    const scriptPath = path.join(__dirname, `${scriptName}.js`);
-    const output = execSync(`node ${scriptPath}`, { encoding: "utf8" });
-    console.log(output);
-    return;
-  } catch (error) {
-    console.error(`Error running ${scriptName}:`, error);
-    throw error;
-  }
-}
 
 /**
  * メイン処理
  */
 async function main(): Promise<void> {
   try {
-    console.log("Starting Twitter bot operations...");
+    console.log("アカウント情報を取得します...");
 
-    // Cookieを保存（必要に応じて）
-    if (process.env.SAVE_COOKIES === "true") {
-      await runScript("saveCookies");
+    // email_accountsからすべてのアカウント情報を取得
+    const accounts = await fetchAllAccounts();
+
+    console.log(`${accounts.length}件のアカウントを取得しました`);
+
+    // 各アカウントをinitで初期化
+    console.log("各アカウントを初期化します...");
+    const initializedAccounts = [];
+
+    for (const account of accounts) {
+      const initializedAccount = await TwitterAccount.init(account);
+      if (initializedAccount) {
+        initializedAccounts.push(initializedAccount);
+        console.log(`アカウント ${account} を初期化しました`);
+      } else {
+        console.error(`アカウント ${account.email} の初期化に失敗しました`);
+      }
     }
 
-    // ログインテスト
-    await runScript("loginWithCookies");
-
-    // その他の処理（必要に応じて）
-    // 例: ユーザープロファイル取得
-    if (
-      process.env.TEST_USER_PROFILE === "true" &&
-      process.env.TEST_TARGET_USERNAME
-    ) {
-      await runScript("userAccount");
-    }
-
-    console.log("All operations completed successfully");
+    console.log(
+      `${initializedAccounts.length}/${accounts.length}件のアカウントを初期化しました`
+    );
   } catch (error) {
-    console.error("Error in main process:", error);
+    console.error("エラーが発生しました:", error);
   }
 }
 
 // スクリプトの実行
-main().catch((error) => {
-  console.error("Unhandled error in main process:", error);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error("処理中にエラーが発生しました:", error);
+    process.exit(1);
+  });
+}
+
+export { TwitterAccount };
