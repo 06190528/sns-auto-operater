@@ -1,20 +1,29 @@
-const { db, admin } = require("../config/firebase");
+import { db, admin } from "../config/firebase";
+import {
+  FollowUser,
+  TwitterAccount,
+  FollowList,
+  OperationResult,
+} from "../types";
 
 // Save account data to Firestore
-async function saveAccountData(accountId, accountData) {
+export async function saveAccountData(
+  accountId: string,
+  accountData: Partial<TwitterAccount>
+): Promise<boolean> {
   try {
     const accountRef = db.collection("accounts").doc(accountId);
 
     // Add timestamps
     const data = {
       ...accountData,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp() as any,
     };
 
     // If this is a new account, add createdAt
     const doc = await accountRef.get();
     if (!doc.exists) {
-      data.createdAt = admin.firestore.FieldValue.serverTimestamp();
+      data.createdAt = admin.firestore.FieldValue.serverTimestamp() as any;
     }
 
     await accountRef.set(data, { merge: true });
@@ -27,11 +36,13 @@ async function saveAccountData(accountId, accountData) {
 }
 
 // Load account data from Firestore
-async function loadAccountData(accountId) {
+export async function loadAccountData(
+  accountId: string
+): Promise<TwitterAccount | null> {
   try {
     const doc = await db.collection("accounts").doc(accountId).get();
     if (doc.exists) {
-      return doc.data();
+      return doc.data() as TwitterAccount;
     }
     return null;
   } catch (error) {
@@ -41,7 +52,10 @@ async function loadAccountData(accountId) {
 }
 
 // Add a user to the follow list
-async function addFollowUser(accountId, userInfo) {
+export async function addFollowUser(
+  accountId: string,
+  userInfo: FollowUser
+): Promise<boolean> {
   try {
     // Get the follow_list collection for this account
     const followListRef = db
@@ -79,7 +93,10 @@ async function addFollowUser(accountId, userInfo) {
 }
 
 // Update a user's unfollow status
-async function updateUnfollowUser(accountId, userName) {
+export async function updateUnfollowUser(
+  accountId: string,
+  userName: string
+): Promise<boolean> {
   try {
     const followListRef = db
       .collection("accounts")
@@ -88,7 +105,7 @@ async function updateUnfollowUser(accountId, userName) {
     const querySnapshot = await followListRef.get();
 
     for (const doc of querySnapshot.docs) {
-      const data = doc.data();
+      const data = doc.data() as FollowList;
       const users = data.users || [];
 
       // Find the user in the array
@@ -96,10 +113,11 @@ async function updateUnfollowUser(accountId, userName) {
 
       if (userIndex !== -1) {
         // Update the user's unfollow status
+        const now = new Date().toISOString();
         users[userIndex] = {
           ...users[userIndex],
           didUnfollow: true,
-          unfollowDate: admin.firestore.FieldValue.serverTimestamp(),
+          unfollowDate: now,
         };
 
         // Update the document
@@ -122,7 +140,10 @@ async function updateUnfollowUser(accountId, userName) {
 }
 
 // Save cookies to Firestore
-async function saveCookies(accountId, cookies) {
+export async function saveCookies(
+  accountId: string,
+  cookies: any[]
+): Promise<boolean> {
   try {
     // Convert cookies to base64 string
     const cookieString = Buffer.from(JSON.stringify(cookies)).toString(
@@ -130,10 +151,13 @@ async function saveCookies(accountId, cookies) {
     );
 
     // Save to account document
-    await db.collection("accounts").doc(accountId).update({
-      cookie: cookieString,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    await db
+      .collection("accounts")
+      .doc(accountId)
+      .update({
+        cookie: cookieString,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp() as any,
+      });
 
     console.log(`Cookies saved successfully for account ${accountId}`);
     return true;
@@ -144,12 +168,15 @@ async function saveCookies(accountId, cookies) {
 }
 
 // Get cookies from Firestore
-async function getCookies(accountId) {
+export async function getCookies(accountId: string): Promise<any[] | null> {
   try {
     const doc = await db.collection("accounts").doc(accountId).get();
-    if (doc.exists && doc.data().cookie) {
+    if (doc.exists && doc.data()?.cookie) {
       // Convert base64 string back to cookies
-      const cookieString = Buffer.from(doc.data().cookie, "base64").toString();
+      const cookieString = Buffer.from(
+        doc.data()?.cookie as string,
+        "base64"
+      ).toString();
       return JSON.parse(cookieString);
     }
     return null;
@@ -158,12 +185,3 @@ async function getCookies(accountId) {
     throw error;
   }
 }
-
-module.exports = {
-  saveAccountData,
-  loadAccountData,
-  addFollowUser,
-  updateUnfollowUser,
-  saveCookies,
-  getCookies,
-};
