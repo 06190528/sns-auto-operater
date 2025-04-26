@@ -1,0 +1,22 @@
+{
+  "name": "puppeteer-twitter-bot",
+  "version": "1.0.0",
+  "description": "Twitter bot using Puppeteer and Firebase",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "twitter",
+    "bot",
+    "puppeteer",
+    "firebase"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.0.3",
+    "firebase-admin": "^11.11.1",
+    "puppeteer": "^21.0.0"
+  }
+}
