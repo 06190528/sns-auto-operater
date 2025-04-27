@@ -377,15 +377,17 @@ export class TwitterAutoOperator {
         'div[aria-labelledby="modal-header"][role="dialog"]';
       await page.waitForSelector(emailModalSelector, {
         visible: true,
-        timeout: 300000,
+        timeout: 30000,
       });
       console.log(`[login] メールアドレス入力ダイアログが表示されました`);
       await randomDelay(1000, 2000);
 
+      await page.waitForSelector('input[name="text"]', {
+        visible: true,
+        timeout: 3000000,
+      });
       // メールアドレス入力フィールドを探す
-      const emailInput = await page.$(
-        'input[autocapitalize="none"][name="text"]'
-      );
+      const emailInput = await page.$('input[name="text"]');
       if (!emailInput) {
         console.error(`[login] メールアドレス入力フィールドが見つかりません`);
         await page.close();
@@ -414,91 +416,132 @@ export class TwitterAutoOperator {
 
       // ユーザー名または電話番号を確認するダイアログが表示される場合がある
       try {
-        // ダイアログが表示されるまで待機（タイムアウトを短めに設定）
+        // ダイアログが表示されるまで少し待機
+        await randomDelay(1000, 2000);
         console.log(`[login] ユーザー名/電話番号確認ダイアログを確認中...`);
-        await page.waitForFunction(
-          () => {
-            const inputs = Array.from(
-              document.querySelectorAll(
-                'input[autocapitalize="none"][name="text"]'
-              )
-            );
-            const visibleInput = inputs.find(
-              (input) =>
-                window.getComputedStyle(input).display !== "none" &&
-                input.getAttribute("value") === ""
-            );
 
-            // ダイアログテキストを確認
-            const dialogTexts = document.querySelectorAll(
-              'span[class*="css-1jxf684"]'
-            );
-            let hasPhoneOrUsername = false;
-            dialogTexts.forEach((span) => {
+        const usernameDialogSelector =
+          'div[aria-labelledby="modal-header"][role="dialog"]';
+        await page.waitForSelector(usernameDialogSelector, {
+          visible: true,
+          timeout: 30000,
+        });
+
+        const usernameDialog = await page.$(usernameDialogSelector);
+        if (!usernameDialog) {
+          console.error(
+            `[login] ユーザー名/電話番号確認ダイアログが見つかりません`
+          );
+          await page.close();
+          return false;
+        }
+        // 「電話番号またはユーザー名」のヘッダーと対応する入力フィールドを探す
+        try {
+          // h1タグ内の「電話番号またはユーザー名」テキストを探す
+          const usernameHeaderVisible = await usernameDialog.evaluate(() => {
+            const spans = document.querySelectorAll('h1[dir="ltr"] span');
+            for (const span of spans) {
               const text = span.textContent || "";
               if (
                 text.includes("電話番号") ||
                 text.includes("ユーザー名") ||
                 text.includes("Phone") ||
-                text.includes("Username")
+                text.includes("username")
               ) {
-                hasPhoneOrUsername = true;
+                return true;
               }
+            }
+            return false;
+          });
+
+          if (usernameHeaderVisible) {
+            console.log(
+              `[login] 「電話番号またはユーザー名」ヘッダーが見つかりました`
+            );
+
+            // 入力フィールドを探す（直接name="text"属性を指定）
+            await usernameDialog.waitForSelector('input[name="text"]', {
+              visible: true,
+              timeout: 5000,
             });
 
-            return visibleInput && hasPhoneOrUsername;
-          },
-          { timeout: 5000 }
-        );
+            const usernameInput = await usernameDialog.$('input[name="text"]');
+            if (usernameInput) {
+              console.log(
+                `[login] ユーザー名/電話番号入力フィールドが見つかりました`
+              );
 
-        console.log(
-          `[login] ユーザー名/電話番号の入力フォームが見つかりました`
-        );
+              // フィールドをクリアして確実に入力できるようにする
+              await usernameInput.click({ clickCount: 3 });
+              await usernameInput.press("Backspace");
+              await randomDelay(300, 600);
 
-        // 入力フィールドを取得して名前を入力
-        const usernameInput = await page.$(
-          'input[autocapitalize="none"][name="text"]:not([value])'
-        );
-        if (usernameInput) {
-          console.log(
-            `[login] ユーザー名/電話番号を入力します: ${this.account.name}`
-          );
-          await usernameInput.type(this.account.name, {
-            delay: Math.floor(Math.random() * 100) + 50,
-          });
-          await randomDelay(800, 1500);
+              console.log(
+                `[login] ユーザー名/電話番号を入力します: ${this.account.name}`
+              );
+              await usernameInput.type(this.account.name, {
+                delay: Math.floor(Math.random() * 100) + 50,
+              });
+              await randomDelay(800, 1500);
 
-          // 次へボタンをクリック
-          console.log(`[login] ユーザー名入力後の次へボタンを探しています...`);
-          const isNextClicked = await findAndClickButtonByTextContent(page, [
-            "Next",
-            "次へ",
-          ]);
-          if (!isNextClicked) {
-            console.error(
-              `[login] ユーザー名確認後の次へボタンのクリックに失敗しました`
+              // 次へボタンをクリック
+              console.log(
+                `[login] ユーザー名入力後の次へボタンを探しています...`
+              );
+              const isNextClicked = await findAndClickButtonByTextContent(
+                page,
+                ["Next", "次へ"]
+              );
+              if (!isNextClicked) {
+                console.error(
+                  `[login] ユーザー名確認後の次へボタンのクリックに失敗しました`
+                );
+                // 失敗してもプロセスは続行
+              }
+              await randomDelay(2000, 3000);
+            } else {
+              console.log(`[login] 入力フィールドが見つかりませんでした`);
+            }
+          } else {
+            console.log(
+              `[login] 「電話番号またはユーザー名」ヘッダーは表示されていません`
             );
-            // 失敗してもプロセスは続行（この段階はオプショナルかもしれないため）
           }
-          await randomDelay(2000, 3000);
+        } catch (error) {
+          console.log(
+            `[login] ユーザー名/電話番号確認ステップはスキップされました: ${error}`
+          );
         }
       } catch (error) {
+        // 例外が発生した場合はダイアログが存在しないものとして処理を継続
         console.log(
-          `[login] ユーザー名/電話番号の確認ダイアログはスキップされました`
+          `[login] ユーザー名/電話番号の確認ダイアログ処理中にエラーが発生: ${error}`
         );
-        // エラーを無視して続行（このダイアログが表示されない場合もあるため）
       }
 
       // パスワード入力フィールドが表示されるまで待機
-      console.log(`[login] パスワード入力ダイアログを待機しています`);
-      const passwordModalSelector =
-        'div[aria-labelledby="modal-header"][role="dialog"]';
-      await page.waitForSelector(passwordModalSelector, {
-        visible: true,
-        timeout: 300000,
-      });
-      await randomDelay(1000, 2000);
+      console.log(`[login] パスワード入力フィールドを探しています...`);
 
+      // 直接パスワード入力フィールドを待機する（モーダルダイアログの検索をスキップ）
+      try {
+        await page.waitForSelector('input[name="password"]', {
+          visible: true,
+          timeout: 30000,
+        });
+        console.log(`[login] パスワード入力フィールドが見つかりました`);
+        await randomDelay(1000, 2000);
+      } catch (error) {
+        console.error(
+          `[login] パスワード入力フィールドの待機中にエラーが発生しました: ${error}`
+        );
+        await page.close();
+        return false;
+      }
+
+      await page.waitForSelector('input[name="password"]', {
+        visible: true,
+        timeout: 3000000,
+      });
       // パスワード入力フィールドを探す
       const passwordInput = await page.$('input[name="password"]');
       if (!passwordInput) {
