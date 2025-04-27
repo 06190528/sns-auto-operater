@@ -396,7 +396,7 @@ export class TwitterAutoOperator {
 
       // メールアドレスをランダムな速度で入力
       console.log(`[login] メールアドレスを入力します: ${this.account.email}`);
-      await emailInput.type("gangtapi101@gmail.com", {
+      await emailInput.type(this.account.email, {
         delay: Math.floor(Math.random() * 100) + 50,
       });
       await randomDelay(800, 1500);
