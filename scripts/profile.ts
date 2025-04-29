@@ -35,15 +35,67 @@ export async function saveProfileToStorage(
     const safeId = createSafeIdFromEmail(account.email);
     const tempZipPath = path.join(os.tmpdir(), `${safeId}-profile.zip`);
     const destination = getProfilePath(account.email);
+    const tempFileList = path.join(os.tmpdir(), `${safeId}-files.txt`);
+
+    console.log(
+      "[saveProfileToStorage] 圧縮対象ファイルをリストアップします...-------------------------------------"
+    );
+    console.log("[saveProfileToStorage] tempZipPath", tempZipPath);
+    console.log("[saveProfileToStorage] tempUserDataDir", tempUserDataDir);
+    console.log("[saveProfileToStorage] destination", destination);
+    console.log("[saveProfileToStorage] tempFileList", tempFileList);
 
     console.log(
       `[saveProfileToStorage] Chrome profileを圧縮します: ${tempUserDataDir} -> ${tempZipPath}`
     );
 
-    // プロファイルをZIP化
-    await exec(`zip -r "${tempZipPath}" "${tempUserDataDir}"`);
+    try {
+      // findコマンドを使用して通常ファイルとディレクトリのみをリストアップ（ソケットなどの特殊ファイルを除外）
+      console.log(
+        `[saveProfileToStorage] 圧縮対象ファイルをリストアップします...`
+      );
+      await exec(
+        `find "${tempUserDataDir}" -type f -o -type d | grep -v "Cache" | grep -v "GPUCache" | grep -v "CrashPad" | grep -v ".log" | grep -v ".so" > "${tempFileList}"`
+      );
 
-    console.log(`[saveProfileToStorage] Chrome profileの圧縮が完了しました`);
+      // リストを使用して圧縮（-@オプションでファイルリストを指定）
+      console.log(`[saveProfileToStorage] リストされたファイルを圧縮します...`);
+      await exec(
+        `cd "${os.tmpdir()}" && zip -r "${tempZipPath}" . -i@"${tempFileList}"`
+      );
+
+      // 一時ファイルリストを削除
+      fs.unlinkSync(tempFileList);
+    } catch (zipError) {
+      console.warn(
+        `[saveProfileToStorage] 圧縮中にエラーが発生しましたが、続行します:`,
+        zipError
+      );
+
+      // 代替方法：より単純だが制限のあるzipコマンド（警告は出るかもしれないが続行する）
+      console.log(`[saveProfileToStorage] 代替方法で圧縮を試みます...`);
+      try {
+        await exec(
+          `zip -r "${tempZipPath}" "${tempUserDataDir}" -x "*/Socket*" "*/socket*" "*/Cache/*" "*/GPUCache/*" "*/Crashpad/*" "*/*.log" "*/*.so"`
+        );
+      } catch (fallbackZipError) {
+        console.warn(
+          `[saveProfileToStorage] 代替圧縮でも警告がありますが、続行します:`,
+          fallbackZipError
+        );
+      }
+    }
+
+    // zipファイルが作成されたか確認
+    if (!fs.existsSync(tempZipPath) || fs.statSync(tempZipPath).size === 0) {
+      throw new Error("圧縮ファイルの作成に失敗しました");
+    }
+
+    console.log(
+      `[saveProfileToStorage] Chrome profileの圧縮が完了しました: ${
+        fs.statSync(tempZipPath).size
+      } bytes`
+    );
 
     // Firebase Storageにアップロード
     const bucket = admin.storage().bucket();

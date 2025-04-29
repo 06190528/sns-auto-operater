@@ -24,6 +24,9 @@ async function main(): Promise<void> {
     const initializedAccounts = [];
 
     for (const account of accounts) {
+      if (account.email !== "akabe48koukei@gmail.com") {
+        continue;
+      }
       const initializedAccount = await TwitterAccount.init(account);
       if (initializedAccount) {
         initializedAccounts.push(initializedAccount);
