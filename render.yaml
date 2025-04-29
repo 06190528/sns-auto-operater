@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: auto-twitter
+    runtime: node
+    plan: starter
+    buildCommand: ./render-build.sh
+    startCommand: npm run prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+    buildFilter:
+      paths:
+        - package.json
+        - package-lock.json
+        - scripts/**
+        - src/**
+        - utils/**
+        - config/**
+        - types/**
+    autoDeploy: true

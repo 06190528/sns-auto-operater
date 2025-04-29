@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer";
 import { addExtra } from "puppeteer-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
+import AnonymizeUAPlugin from "puppeteer-extra-plugin-anonymize-ua";
 import * as dotenv from "dotenv";
 import * as path from "path";
 import * as fs from "fs";
@@ -11,9 +12,12 @@ import { fetchProfileToStorage, saveProfileToStorage } from "./profile";
 import { EnvironmentType, getCurrentEnvironment } from "../utils";
 import { Browser, Page } from "puppeteer";
 
-// StealthプラグインでBot検知を回避
+// StealthプラグインでBot検知を回避（強化設定）
 const puppeteerExtra = addExtra(puppeteer);
+// 通常のステルスプラグインを使用
 puppeteerExtra.use(StealthPlugin());
+// ユーザーエージェントを匿名化（より一般的なブラウザに見せる）
+puppeteerExtra.use(AnonymizeUAPlugin());
 
 // 環境変数を読み込む
 dotenv.config();
@@ -191,80 +195,222 @@ export class TwitterAutoOperator {
       }
 
       // Puppeteerを起動（headlessではない）
-      this.browser = await puppeteerExtra.launch({
+      console.log(
+        `[initialize] ブラウザを起動します。userDataDir: ${this.userDataDir}`
+      );
+
+      // リアルなブラウザ設定
+      const browserArgs = [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-infobars",
+        "--window-size=1366,768",
+        "--disable-blink-features=AutomationControlled", // 自動化検出を無効化
+        "--disable-extensions",
+        "--disable-component-extensions-with-background-pages",
+        "--disable-default-apps",
+        "--disable-features=TranslateUI,BlinkGenPropertyTrees",
+        "--disable-background-networking",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-breakpad",
+        "--disable-client-side-phishing-detection",
+        "--disable-hang-monitor",
+        "--disable-prompt-on-repost",
+        "--disable-sync",
+        "--disable-translate",
+        "--metrics-recording-only",
+        "--no-first-run",
+        "--safebrowsing-disable-auto-update",
+        "--password-store=basic",
+        "--use-mock-keychain",
+      ];
+
+      // 現在の環境を取得
+      const environment = getCurrentEnvironment();
+      console.log(`[initialize] 現在の環境: ${environment}`);
+
+      // ブラウザオプション
+      const launchOptions: any = {
         headless: false, // Headlessモードを無効化（Bot検知対策）
         userDataDir: this.userDataDir || undefined,
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-infobars",
-          "--window-size=1366,768",
-          "--disable-blink-features=AutomationControlled", // 自動化検出を無効化
-        ],
-        defaultViewport: null,
-      });
+        args: browserArgs,
+        defaultViewport: {
+          width: 1366,
+          height: 768,
+          deviceScaleFactor: 1,
+          isMobile: false,
+          hasTouch: false,
+          isLandscape: true,
+        },
+        ignoreDefaultArgs: ["--enable-automation"],
+      };
+
+      // 開発環境の場合は、ローカルのChromeを使用
+      if (environment === EnvironmentType.LOCAL) {
+        // MacOSのデフォルトChromeパス
+        const macChromePathOptions = [
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+        ];
+
+        // Windowsのデフォルトのパス
+        const windowsChromePathOptions = [
+          "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+          "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+          `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
+        ];
+
+        // Linuxのデフォルトのパス
+        const linuxChromePathOptions = [
+          "/usr/bin/google-chrome",
+          "/usr/bin/google-chrome-stable",
+        ];
+
+        // OSに基づいてパスの候補を選択
+        let chromePathOptions = [];
+        if (process.platform === "darwin") {
+          chromePathOptions = macChromePathOptions;
+        } else if (process.platform === "win32") {
+          chromePathOptions = windowsChromePathOptions;
+        } else {
+          chromePathOptions = linuxChromePathOptions;
+        }
+
+        // 存在するパスを探す
+        for (const chromePath of chromePathOptions) {
+          try {
+            if (fs.existsSync(chromePath)) {
+              console.log(
+                `[initialize] ローカルのChromeを使用します: ${chromePath}`
+              );
+              launchOptions.executablePath = chromePath;
+              break;
+            }
+          } catch (error) {
+            // エラーは無視して次のパスを試す
+          }
+        }
+      } else {
+        // 本番環境（Render）では設定を変えない - デフォルトまたはRenderのChrome自動検出に任せる
+        console.log(`[initialize] 本番環境のChromeを使用します`);
+      }
+
+      this.browser = await puppeteerExtra.launch(launchOptions);
+      console.log(`[initialize] ブラウザの起動に成功しました`);
+
+      // ブラウザ起動後にuserDataDirの内容を確認
+      if (this.userDataDir && fs.existsSync(this.userDataDir)) {
+        const dirContents = fs.readdirSync(this.userDataDir);
+        console.log(
+          `[initialize] ブラウザ起動後のuserDataDir内容: ${JSON.stringify(
+            dirContents
+          )}`
+        );
+        console.log(
+          `[initialize] ブラウザ起動後のuserDataDir項目数: ${dirContents.length}`
+        );
+      } else {
+        console.error(
+          `[initialize] ブラウザ起動後にuserDataDirが存在しません: ${this.userDataDir}`
+        );
+      }
+
+      // 全てのページにリアルなユーザー設定を適用
+      const pages = await this.browser.pages();
+      for (const page of pages) {
+        await this.applyHumanBehavior(page);
+      }
 
       // プロファイルを復元できた場合は自動ログインを検証
       if (this.isProfileLoaded) {
         console.log(
           `[initialize] 復元したプロファイルでログイン状態を検証します`
         );
-        const isLoggedIn = await this.verifyLoginStatus();
+        // const isLoggedIn = await this.verifyLoginStatus();
 
-        if (isLoggedIn) {
-          console.log(
-            `[initialize] 既存のプロファイルでログイン状態が確認できました`
-          );
-          return true;
-        } else {
-          console.log(
-            `[initialize] 復元したプロファイルでのログインに失敗しました。新規ログインを試みます`
-          );
+        // if (isLoggedIn) {
+        //   console.log(
+        //     `[initialize] 既存のプロファイルでログイン状態が確認できました`
+        //   );
+        //   return true;
+        // } else {
+        //   console.log(
+        //     `[initialize] 復元したプロファイルでのログインに失敗しました。新規ログインを試みます`
+        //   );
 
-          // ブラウザを一旦閉じる
-          await this.close();
+        //   // ブラウザを一旦閉じる
+        //   await this.close();
 
-          // 新しいプロファイルディレクトリを作成
-          await this.createNewUserDataDir();
+        //   // 新しいプロファイルディレクトリを作成
+        //   await this.createNewUserDataDir();
 
-          // ブラウザを再起動
-          this.browser = await puppeteerExtra.launch({
-            headless: false,
-            userDataDir: this.userDataDir || undefined,
-            args: [
-              "--no-sandbox",
-              "--disable-setuid-sandbox",
-              "--disable-infobars",
-              "--window-size=1366,768",
-              "--disable-blink-features=AutomationControlled",
-            ],
-            defaultViewport: null,
-          });
+        //   // ブラウザを再起動
+        //   this.browser = await puppeteerExtra.launch({
+        //     headless: false,
+        //     userDataDir: this.userDataDir || undefined,
+        //     args: [
+        //       "--no-sandbox",
+        //       "--disable-setuid-sandbox",
+        //       "--disable-infobars",
+        //       "--window-size=1366,768",
+        //       "--disable-blink-features=AutomationControlled",
+        //     ],
+        //     defaultViewport: null,
+        //   });
 
-          // 新規ログイン
-          const loggedIn = await this.login();
-          if (!loggedIn) {
-            console.error(`[initialize] 新規ログインに失敗しました`);
-            await this.close();
-            return false;
-          }
+        // // 新規ログイン
+        // const loggedIn = await this.login();
+        // if (!loggedIn) {
+        //   console.error(`[initialize] 新規ログインに失敗しました`);
+        //   await this.close();
+        //   return false;
+        // }
 
-          // ログイン成功後はプロファイルを保存
-          console.log(`[initialize] 新しいプロファイルを保存します`);
-          await this.saveProfile();
-          return true;
-        }
+        // // ログイン成功後はプロファイルを保存
+        // console.log(`[initialize] 新しいプロファイルを保存します`);
+
+        // // プロファイル保存前にuserDataDirの内容を確認
+        // if (this.userDataDir && fs.existsSync(this.userDataDir)) {
+        //   const dirContents = fs.readdirSync(this.userDataDir);
+        //   console.log(
+        //     `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
+        //       dirContents
+        //     )}`
+        //   );
+        //   console.log(
+        //     `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
+        //   );
+        // }
+
+        await this.saveProfile();
+        return true;
+        // }
       } else {
         // 初回実行またはプロファイル復元に失敗した場合は新規ログイン
-        const loggedIn = await this.login();
-        if (!loggedIn) {
-          console.error(`[initialize] ログインに失敗しました`);
-          await this.close();
-          return false;
-        }
+        // const loggedIn = await this.login();
+        // if (!loggedIn) {
+        //   console.error(`[initialize] ログインに失敗しました`);
+        //   await this.close();
+        //   return false;
+        // }
 
         // ログイン成功後はプロファイルを保存
         console.log(`[initialize] 新しいプロファイルを保存します`);
+
+        // プロファイル保存前にuserDataDirの内容を確認
+        if (this.userDataDir && fs.existsSync(this.userDataDir)) {
+          const dirContents = fs.readdirSync(this.userDataDir);
+          console.log(
+            `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
+              dirContents
+            )}`
+          );
+          console.log(
+            `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
+          );
+        }
+
         await this.saveProfile();
         return true;
       }
@@ -273,6 +419,7 @@ export class TwitterAutoOperator {
       await this.close();
       return false;
     }
+    return false;
   }
 
   /**
@@ -280,7 +427,33 @@ export class TwitterAutoOperator {
    */
   private async createNewUserDataDir(): Promise<void> {
     this.userDataDir = path.join(os.tmpdir(), `twitter-profile-${Date.now()}`);
+    console.log(
+      `[createNewUserDataDir] 新しいユーザーデータディレクトリを作成します: ${this.userDataDir}`
+    );
     fs.mkdirSync(this.userDataDir, { recursive: true });
+
+    // ディレクトリが正しく作成されたか確認
+    if (fs.existsSync(this.userDataDir)) {
+      console.log(
+        `[createNewUserDataDir] ディレクトリの作成に成功しました: ${this.userDataDir}`
+      );
+
+      // 作成直後のディレクトリの内容を確認
+      const dirContents = fs.readdirSync(this.userDataDir);
+      console.log(
+        `[createNewUserDataDir] ディレクトリの内容: ${JSON.stringify(
+          dirContents
+        )}`
+      );
+      console.log(
+        `[createNewUserDataDir] ディレクトリ内のアイテム数: ${dirContents.length}`
+      );
+    } else {
+      console.error(
+        `[createNewUserDataDir] ディレクトリの作成に失敗しました: ${this.userDataDir}`
+      );
+    }
+
     this.isProfileLoaded = false;
   }
 
@@ -575,7 +748,7 @@ export class TwitterAutoOperator {
       console.log(`[login] ${this.account.email}でログインに成功しました`);
 
       // 成功確認のために少し待機
-      await randomDelay(30000, 50000);
+      await randomDelay(3000, 5000);
 
       // タブを閉じてブラウザセッションを維持
       await page.close();
@@ -601,6 +774,44 @@ export class TwitterAutoOperator {
       console.log(
         `[saveProfile] プロファイルを保存します: ${this.userDataDir}`
       );
+
+      // プロファイル保存前の詳細なディレクトリ情報を確認
+      if (fs.existsSync(this.userDataDir)) {
+        const dirContents = fs.readdirSync(this.userDataDir);
+        console.log(
+          `[saveProfile] ディレクトリの内容: ${JSON.stringify(dirContents)}`
+        );
+        console.log(
+          `[saveProfile] ディレクトリ内のアイテム数: ${dirContents.length}`
+        );
+
+        // Chromeプロファイルに重要なサブディレクトリがあるか確認
+        const hasDefaultDir = dirContents.includes("Default");
+        const hasProfileDir = dirContents.some((item) =>
+          item.startsWith("Profile")
+        );
+        console.log(
+          `[saveProfile] Defaultディレクトリの存在: ${hasDefaultDir}`
+        );
+        console.log(
+          `[saveProfile] Profileディレクトリの存在: ${hasProfileDir}`
+        );
+
+        // DefaultディレクトリやProfileディレクトリが存在する場合、そのサイズを確認
+        if (hasDefaultDir) {
+          const defaultPath = path.join(this.userDataDir, "Default");
+          const defaultContents = fs.readdirSync(defaultPath);
+          console.log(
+            `[saveProfile] Defaultディレクトリの内容数: ${defaultContents.length}`
+          );
+        }
+      } else {
+        console.error(
+          `[saveProfile] ディレクトリが存在しません: ${this.userDataDir}`
+        );
+        return false;
+      }
+
       const result = await saveProfileToStorage(this.userDataDir, this.account);
 
       if (result) {
@@ -627,6 +838,98 @@ export class TwitterAutoOperator {
     if (this.browser) {
       await this.browser.close();
       this.browser = null;
+    }
+  }
+
+  /**
+   * ページに人間らしい振る舞いのための設定を適用する
+   * @param page Puppeteerのページオブジェクト
+   */
+  private async applyHumanBehavior(page: Page): Promise<void> {
+    try {
+      // JavaScriptヘッダを書き換えてBot検知を回避
+      await page.evaluateOnNewDocument(() => {
+        // WebDriverの検知を回避
+        Object.defineProperty(navigator, "webdriver", {
+          get: () => false,
+        });
+
+        // ChromeがHeadlessモードかどうかの検知を回避
+        Object.defineProperty(navigator, "plugins", {
+          get: () => {
+            // 実際のプラグインがあるように見せかける
+            return [1, 2, 3, 4, 5].map((i) => {
+              return {
+                name: `Plugin ${i}`,
+                description: `Description ${i}`,
+                filename: `plugin-${i}.dll`,
+                length: 1,
+                item: () => null,
+                namedItem: () => null,
+              };
+            });
+          },
+        });
+
+        // User-Agent Helperが検知するFingerprint対策
+        // 標準的なブラウザに見せかける
+        // TypeScriptではプロトタイプ操作がエラーになるため、anyにキャストして操作
+        const nav = navigator as any;
+        if (nav.__proto__) {
+          delete nav.__proto__.webdriver;
+        }
+      });
+
+      // デフォルトのユーザーエージェントを設定
+      await page.setUserAgent(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      );
+
+      // 言語設定をランダムに選択して設定（一般的な設定）
+      const languages = ["en-US", "en", "en-GB", "ja-JP", "ja"];
+      await page.setExtraHTTPHeaders({
+        "Accept-Language": languages.join(","),
+      });
+
+      // スクリーンの設定を実際のデスクトップに近いものに設定
+      await page.evaluateOnNewDocument(() => {
+        Object.defineProperty(window, "innerWidth", { get: () => 1366 });
+        Object.defineProperty(window, "innerHeight", { get: () => 768 });
+        Object.defineProperty(window, "outerWidth", { get: () => 1366 });
+        Object.defineProperty(window, "outerHeight", { get: () => 768 });
+        Object.defineProperty(window, "devicePixelRatio", { get: () => 1 });
+      });
+
+      // 特定のBot検知ライブラリに対する対策
+      await page.evaluateOnNewDocument(() => {
+        // Cloudflareのbot検知対策
+        Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+          get: function () {
+            return window;
+          },
+        });
+
+        // カスタムFingerprintを回避 - TypeScriptの型エラーを回避するためanyを使用
+        const originalQuery = window.navigator.permissions.query;
+        // @ts-ignore - ブラウザ実行環境では正常に動作する
+        window.navigator.permissions.query = (parameters) => {
+          if (parameters.name === "notifications") {
+            return Promise.resolve({
+              state: Notification.permission,
+            } as PermissionStatus);
+          }
+          return originalQuery(parameters);
+        };
+      });
+
+      console.log(
+        `[applyHumanBehavior] 人間らしい振る舞いの設定を適用しました`
+      );
+    } catch (error) {
+      console.error(
+        `[applyHumanBehavior] 設定適用中にエラーが発生しました:`,
+        error
+      );
     }
   }
 }

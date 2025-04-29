@@ -5,8 +5,6 @@
   "main": "dist/scripts/index.js",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/scripts/index.js",
-    "start:prod": "NODE_ENV=production node dist/scripts/index.js",
     "dev": "ts-node scripts/index.ts",
     "prod": "NODE_ENV=production ts-node scripts/index.ts"
   },
