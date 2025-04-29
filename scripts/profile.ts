@@ -12,6 +12,7 @@ import {
   getProfilePath,
   getTempFilePath,
 } from "../utils";
+import { generateProfilePath } from "./userAccount";
 
 // プロミス化
 const exec = util.promisify(childProcess.exec);
@@ -266,7 +267,7 @@ export async function saveProfileToStorage(
     fs.unlinkSync(tempZipPath);
 
     // アカウント情報を更新（profilePathが変わった場合のみ）
-    if (account.profilePath !== destination) {
+    if (generateProfilePath(account) !== destination) {
       const result = await account.update({ profilePath: destination });
       return result;
     }
@@ -288,7 +289,7 @@ export async function fetchProfileToStorage(
   account: TwitterAccount
 ): Promise<string | null> {
   try {
-    if (!account.profilePath) {
+    if (!generateProfilePath(account)) {
       console.error(
         `[fetchProfileToStorage] アカウント ${account.email} にプロファイルパスが設定されていません`
       );
@@ -299,18 +300,17 @@ export async function fetchProfileToStorage(
     const tempDirName = getTempFilePath(account.email, "-profile");
     const tempZipName = getTempFilePath(account.email, "-profile.zip");
 
+    console.log(`[fetchProfileToStorage] tempDirName: ${tempDirName}`);
+    console.log(`[fetchProfileToStorage] tempZipName: ${tempZipName}`);
+
     const tempDir = path.join(os.tmpdir(), tempDirName);
     const tempZipPath = path.join(os.tmpdir(), tempZipName);
-
-    console.log(
-      `[fetchProfileToStorage] プロファイルをダウンロードします: ${account.profilePath}`
-    );
 
     // Firebase Storageからダウンロード
     const bucket = admin.storage().bucket();
 
     try {
-      await bucket.file(account.profilePath).download({
+      await bucket.file(generateProfilePath(account)).download({
         destination: tempZipPath,
       });
 

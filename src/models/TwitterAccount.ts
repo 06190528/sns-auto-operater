@@ -9,7 +9,6 @@ export class TwitterAccount implements ITwitterAccount {
   email: string = "";
   password: string = "";
   name: string = "";
-  profilePath?: string; // Chrome Profile のパス
   createdAt?: Date;
   updatedAt?: Date;
   followList?: FollowUser[]; // フォローリスト

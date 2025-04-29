@@ -2,6 +2,7 @@ import { db, admin } from "../config/firebase";
 import { TwitterAccount } from "../src/models/TwitterAccount";
 import { FollowUser, TwitterAccount as ITwitterAccount } from "../types";
 import { createSafeIdFromEmail } from "../utils";
+import { getCurrentEnvironment } from "../utils";
 
 /**
  * Twitterアカウント情報を作成してFirestoreに保存する
@@ -116,7 +117,7 @@ export async function fetchAllAccounts(
       console.log(
         `[${index + 1}] Email: ${account.email}, Name: ${
           account.name
-        }, Profile: ${account.profilePath ? "有り" : "無し"}`
+        }, Profile: ${generateProfilePath(account)}`
       );
     });
 
@@ -128,6 +129,12 @@ export async function fetchAllAccounts(
     );
     return [];
   }
+}
+
+export function generateProfilePath(account: TwitterAccount): string {
+  const safeId = createSafeIdFromEmail(account.email);
+  const environment = getCurrentEnvironment();
+  return `profiles/${environment}/${safeId}/profile.zip`;
 }
 
 createAccount("akabe48koukei@gmail.com", "Atstki1192", "akabe48koukei");

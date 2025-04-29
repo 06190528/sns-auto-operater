@@ -1,4 +1,4 @@
-import puppeteer from "puppeteer";
+import puppeteer, { Browser, Page, PuppeteerLaunchOptions } from "puppeteer";
 import { addExtra } from "puppeteer-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import AnonymizeUAPlugin from "puppeteer-extra-plugin-anonymize-ua";
@@ -10,7 +10,7 @@ import { TwitterAccount } from "../src/models/TwitterAccount";
 import { FollowUser } from "../types";
 import { fetchProfileToStorage, saveProfileToStorage } from "./profile";
 import { EnvironmentType, getCurrentEnvironment } from "../utils";
-import { Browser, Page } from "puppeteer";
+import { generateProfilePath } from "./userAccount";
 
 // StealthプラグインでBot検知を回避（強化設定）
 const puppeteerExtra = addExtra(puppeteer);
@@ -21,6 +21,14 @@ puppeteerExtra.use(AnonymizeUAPlugin());
 
 // 環境変数を読み込む
 dotenv.config();
+
+// Puppeteer のキャッシュパスを設定
+process.env.PUPPETEER_CACHE_DIR = path.join(
+  __dirname,
+  "..",
+  ".cache",
+  "puppeteer"
+);
 
 // 定数
 const MAX_FOLLOW_PER_DAY = 50; // 1日の最大フォロー数
@@ -145,6 +153,12 @@ async function findAndClickButtonByTextContent(
   }
 }
 
+// Launch Optionsの型を修正する
+interface LaunchOptions extends PuppeteerLaunchOptions {
+  defaultViewport: null;
+  userDataDir?: string;
+}
+
 /**
  * Twitter自動操作クラス
  */
@@ -172,9 +186,11 @@ export class TwitterAutoOperator {
       );
 
       // プロファイルを取得または新規作成
-      if (this.account.profilePath) {
+      if (generateProfilePath(this.account)) {
         console.log(
-          `[initialize] 既存のプロファイルを復元します: ${this.account.profilePath}`
+          `[initialize] 既存のプロファイルを復元します: ${generateProfilePath(
+            this.account
+          )}`
         );
         this.userDataDir = await fetchProfileToStorage(this.account);
 
@@ -231,65 +247,21 @@ export class TwitterAutoOperator {
       console.log(`[initialize] 現在の環境: ${environment}`);
 
       // ブラウザオプション
-      const launchOptions: any = {
+      const launchOptions: LaunchOptions = {
         headless: false, // Headlessモードを無効化（Bot検知対策）
         userDataDir: this.userDataDir || undefined,
         args: browserArgs,
-        defaultViewport: {
-          width: 1366,
-          height: 768,
-          deviceScaleFactor: 1,
-          isMobile: false,
-          hasTouch: false,
-          isLandscape: true,
-        },
+        defaultViewport: null,
         ignoreDefaultArgs: ["--enable-automation"],
       };
 
       // 開発環境の場合は、ローカルのChromeを使用
       if (environment === EnvironmentType.LOCAL) {
-        // MacOSのデフォルトChromeパス
-        const macChromePathOptions = [
-          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-          "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
-        ];
-
-        // Windowsのデフォルトのパス
-        const windowsChromePathOptions = [
-          "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-          "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-          `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
-        ];
-
-        // Linuxのデフォルトのパス
-        const linuxChromePathOptions = [
-          "/usr/bin/google-chrome",
-          "/usr/bin/google-chrome-stable",
-        ];
-
-        // OSに基づいてパスの候補を選択
-        let chromePathOptions = [];
-        if (process.platform === "darwin") {
-          chromePathOptions = macChromePathOptions;
-        } else if (process.platform === "win32") {
-          chromePathOptions = windowsChromePathOptions;
-        } else {
-          chromePathOptions = linuxChromePathOptions;
-        }
-
-        // 存在するパスを探す
-        for (const chromePath of chromePathOptions) {
-          try {
-            if (fs.existsSync(chromePath)) {
-              console.log(
-                `[initialize] ローカルのChromeを使用します: ${chromePath}`
-              );
-              launchOptions.executablePath = chromePath;
-              break;
-            }
-          } catch (error) {
-            // エラーは無視して次のパスを試す
-          }
+        // OSに基づいてローカルのChromeパスを検出する
+        const chromePath = this.findLocalChromePath();
+        if (chromePath) {
+          console.log(`[initialize] Chromeパスを設定: ${chromePath}`);
+          launchOptions.executablePath = chromePath;
         }
       } else {
         // 本番環境（Render）では設定を変えない - デフォルトまたはRenderのChrome自動検出に任せる
@@ -327,8 +299,9 @@ export class TwitterAutoOperator {
         console.log(
           `[initialize] 復元したプロファイルでログイン状態を検証します`
         );
-        // const isLoggedIn = await this.verifyLoginStatus();
+        const isLoggedIn = await this.verifyLoginStatus();
 
+        console.log(`[initialize] ログイン状態: ${isLoggedIn}`);
         // if (isLoggedIn) {
         //   console.log(
         //     `[initialize] 既存のプロファイルでログイン状態が確認できました`
@@ -346,7 +319,7 @@ export class TwitterAutoOperator {
         //   await this.createNewUserDataDir();
 
         //   // ブラウザを再起動
-        //   this.browser = await puppeteerExtra.launch({
+        //   const launchOptions: LaunchOptions = {
         //     headless: false,
         //     userDataDir: this.userDataDir || undefined,
         //     args: [
@@ -357,43 +330,55 @@ export class TwitterAutoOperator {
         //       "--disable-blink-features=AutomationControlled",
         //     ],
         //     defaultViewport: null,
-        //   });
+        //   };
 
-        // // 新規ログイン
-        // const loggedIn = await this.login();
-        // if (!loggedIn) {
-        //   console.error(`[initialize] 新規ログインに失敗しました`);
-        //   await this.close();
-        //   return false;
-        // }
+        //   // OS に応じたChrome実行パスを設定
+        //   const environment = getCurrentEnvironment();
+        //   if (environment === EnvironmentType.LOCAL) {
+        //     const chromePath = this.findLocalChromePath();
+        //     if (chromePath) {
+        //       console.log(`[initialize] Chromeパスを設定: ${chromePath}`);
+        //       launchOptions.executablePath = chromePath;
+        //     }
+        //   }
 
-        // // ログイン成功後はプロファイルを保存
-        // console.log(`[initialize] 新しいプロファイルを保存します`);
+        //   this.browser = await puppeteerExtra.launch(launchOptions);
 
-        // // プロファイル保存前にuserDataDirの内容を確認
-        // if (this.userDataDir && fs.existsSync(this.userDataDir)) {
-        //   const dirContents = fs.readdirSync(this.userDataDir);
-        //   console.log(
-        //     `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
-        //       dirContents
-        //     )}`
-        //   );
-        //   console.log(
-        //     `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
-        //   );
-        // }
+        //   // 新規ログイン
+        //   const loggedIn = await this.login();
+        //   if (!loggedIn) {
+        //     console.error(`[initialize] 新規ログインに失敗しました`);
+        //     await this.close();
+        //     return false;
+        //   }
 
-        await this.saveProfile();
-        return true;
+        //   // ログイン成功後はプロファイルを保存
+        //   console.log(`[initialize] 新しいプロファイルを保存します`);
+
+        //   // プロファイル保存前にuserDataDirの内容を確認
+        //   if (this.userDataDir && fs.existsSync(this.userDataDir)) {
+        //     const dirContents = fs.readdirSync(this.userDataDir);
+        //     console.log(
+        //       `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
+        //         dirContents
+        //       )}`
+        //     );
+        //     console.log(
+        //       `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
+        //     );
+        //   }
+
+        //   await this.saveProfile();
+        //   return true;
         // }
       } else {
         // 初回実行またはプロファイル復元に失敗した場合は新規ログイン
-        // const loggedIn = await this.login();
-        // if (!loggedIn) {
-        //   console.error(`[initialize] ログインに失敗しました`);
-        //   await this.close();
-        //   return false;
-        // }
+        const loggedIn = await this.login();
+        if (!loggedIn) {
+          console.error(`[initialize] ログインに失敗しました`);
+          await this.close();
+          return false;
+        }
 
         // ログイン成功後はプロファイルを保存
         console.log(`[initialize] 新しいプロファイルを保存します`);
@@ -613,18 +598,16 @@ export class TwitterAutoOperator {
           // h1タグ内の「電話番号またはユーザー名」テキストを探す
           const usernameHeaderVisible = await usernameDialog.evaluate(() => {
             const spans = document.querySelectorAll('h1[dir="ltr"] span');
-            for (const span of spans) {
+            // NodeListをArrayに変換してから操作
+            return Array.from(spans).some((span) => {
               const text = span.textContent || "";
-              if (
+              return (
                 text.includes("電話番号") ||
                 text.includes("ユーザー名") ||
                 text.includes("Phone") ||
                 text.includes("username")
-              ) {
-                return true;
-              }
-            }
-            return false;
+              );
+            });
           });
 
           if (usernameHeaderVisible) {
@@ -847,89 +830,167 @@ export class TwitterAutoOperator {
    */
   private async applyHumanBehavior(page: Page): Promise<void> {
     try {
-      // JavaScriptヘッダを書き換えてBot検知を回避
+      // ブラウザのfingerprint偽装
       await page.evaluateOnNewDocument(() => {
-        // WebDriverの検知を回避
+        // ユーザーエージェントの偽装
+        Object.defineProperty(navigator, "userAgent", {
+          get: () =>
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        });
+
+        // プラットフォーム偽装
+        Object.defineProperty(navigator, "platform", {
+          get: () => "MacIntel",
+        });
+
+        // 言語設定のランダム化
+        Object.defineProperty(navigator, "language", {
+          get: () => "en-US",
+        });
+        Object.defineProperty(navigator, "languages", {
+          get: () => ["en-US", "en", "ja"],
+        });
+
+        // 画面サイズを実際のデスクトップのように見せる
+        Object.defineProperty(window.screen, "width", {
+          get: () => 1920,
+        });
+        Object.defineProperty(window.screen, "height", {
+          get: () => 1080,
+        });
+        Object.defineProperty(window.screen, "availWidth", {
+          get: () => 1920,
+        });
+        Object.defineProperty(window.screen, "availHeight", {
+          get: () => 1080,
+        });
+        Object.defineProperty(window.screen, "colorDepth", {
+          get: () => 24,
+        });
+        Object.defineProperty(window.screen, "pixelDepth", {
+          get: () => 24,
+        });
+
+        // Webdriver関連の特性を隠す
         Object.defineProperty(navigator, "webdriver", {
           get: () => false,
         });
 
-        // ChromeがHeadlessモードかどうかの検知を回避
+        // Hardware concurrency (CPUコア数)
+        Object.defineProperty(navigator, "hardwareConcurrency", {
+          get: () => 8,
+        });
+
+        // Chromeデバッグ用の変数を隠す
+        // @ts-ignore
+        window.chrome = {
+          runtime: {},
+          loadTimes: function () {},
+          csi: function () {},
+          app: {},
+        };
+
+        // Cloudflare対策 - permissions.queryの適切な型付け
+        const originalQuery = navigator.permissions.query;
+        // TypeScriptの型エラーを修正するため、戻り値の型を明示的に指定
+        // @ts-ignore
+        navigator.permissions.query = function (parameters: {
+          name: string;
+        }): Promise<PermissionStatus> {
+          // CloudflareのBot検出をバイパスするために、特定の状態を返す
+          return Promise.resolve({
+            state: parameters.name === "notifications" ? "prompt" : "denied",
+            onchange: null,
+          } as PermissionStatus);
+        };
+
+        // ブラウザプラグインの偽装
         Object.defineProperty(navigator, "plugins", {
           get: () => {
-            // 実際のプラグインがあるように見せかける
-            return [1, 2, 3, 4, 5].map((i) => {
-              return {
+            const plugins = [];
+            for (let i = 0; i < 5; i++) {
+              plugins.push({
                 name: `Plugin ${i}`,
-                description: `Description ${i}`,
-                filename: `plugin-${i}.dll`,
+                description: `Mock plugin ${i}`,
+                filename: `plugin${i}.dll`,
                 length: 1,
                 item: () => null,
                 namedItem: () => null,
-              };
-            });
+              });
+            }
+            return plugins;
           },
         });
-
-        // User-Agent Helperが検知するFingerprint対策
-        // 標準的なブラウザに見せかける
-        // TypeScriptではプロトタイプ操作がエラーになるため、anyにキャストして操作
-        const nav = navigator as any;
-        if (nav.__proto__) {
-          delete nav.__proto__.webdriver;
-        }
       });
 
-      // デフォルトのユーザーエージェントを設定
-      await page.setUserAgent(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-      );
+      console.log("Applied human-like browser behavior successfully");
+    } catch (error) {
+      console.error("Error applying human behavior:", error);
+    }
+  }
 
-      // 言語設定をランダムに選択して設定（一般的な設定）
-      const languages = ["en-US", "en", "en-GB", "ja-JP", "ja"];
-      await page.setExtraHTTPHeaders({
-        "Accept-Language": languages.join(","),
-      });
+  /**
+   * OSに基づいてローカルのChromeパスを検出する
+   */
+  private findLocalChromePath(): string | null {
+    const platform = os.platform();
+    let chromePath: string | null = null;
 
-      // スクリーンの設定を実際のデスクトップに近いものに設定
-      await page.evaluateOnNewDocument(() => {
-        Object.defineProperty(window, "innerWidth", { get: () => 1366 });
-        Object.defineProperty(window, "innerHeight", { get: () => 768 });
-        Object.defineProperty(window, "outerWidth", { get: () => 1366 });
-        Object.defineProperty(window, "outerHeight", { get: () => 768 });
-        Object.defineProperty(window, "devicePixelRatio", { get: () => 1 });
-      });
+    try {
+      if (platform === "darwin") {
+        // macOS
+        const paths = [
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+          "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ];
 
-      // 特定のBot検知ライブラリに対する対策
-      await page.evaluateOnNewDocument(() => {
-        // Cloudflareのbot検知対策
-        Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
-          get: function () {
-            return window;
-          },
-        });
-
-        // カスタムFingerprintを回避 - TypeScriptの型エラーを回避するためanyを使用
-        const originalQuery = window.navigator.permissions.query;
-        // @ts-ignore - ブラウザ実行環境では正常に動作する
-        window.navigator.permissions.query = (parameters) => {
-          if (parameters.name === "notifications") {
-            return Promise.resolve({
-              state: Notification.permission,
-            } as PermissionStatus);
+        for (const path of paths) {
+          if (fs.existsSync(path)) {
+            chromePath = path;
+            break;
           }
-          return originalQuery(parameters);
-        };
-      });
+        }
+      } else if (platform === "win32") {
+        // Windows
+        const paths = [
+          "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+          "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+          `${os.homedir()}\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe`,
+        ];
+
+        for (const path of paths) {
+          if (fs.existsSync(path)) {
+            chromePath = path;
+            break;
+          }
+        }
+      } else if (platform === "linux") {
+        // Linux
+        const paths = [
+          "/usr/bin/google-chrome",
+          "/usr/bin/chromium-browser",
+          "/usr/bin/chromium",
+        ];
+
+        for (const path of paths) {
+          if (fs.existsSync(path)) {
+            chromePath = path;
+            break;
+          }
+        }
+      }
 
       console.log(
-        `[applyHumanBehavior] 人間らしい振る舞いの設定を適用しました`
+        chromePath
+          ? `[findLocalChromePath] Chromeパスを検出しました: ${chromePath}`
+          : `[findLocalChromePath] Chromeパスの検出に失敗しました`
       );
+
+      return chromePath;
     } catch (error) {
-      console.error(
-        `[applyHumanBehavior] 設定適用中にエラーが発生しました:`,
-        error
-      );
+      console.error(`[findLocalChromePath] エラーが発生しました:`, error);
+      return null;
     }
   }
 }
