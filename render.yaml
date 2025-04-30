@@ -3,7 +3,7 @@ services:
     name: auto-twitter
     runtime: node
     plan: starter
-    buildCommand: ./render-build.sh
+    buildCommand: bash ./render-build.sh
     startCommand: npm run prod
     envVars:
       - key: NODE_ENV
