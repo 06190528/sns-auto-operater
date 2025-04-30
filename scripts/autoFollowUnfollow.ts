@@ -210,66 +210,8 @@ export class TwitterAutoOperator {
         await this.createNewUserDataDir();
       }
 
-      // Puppeteerを起動（headlessではない）
-      console.log(
-        `[initialize] ブラウザを起動します。userDataDir: ${this.userDataDir}`
-      );
-
-      // リアルなブラウザ設定
-      const browserArgs = [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-infobars",
-        "--window-size=1366,768",
-        "--disable-blink-features=AutomationControlled", // 自動化検出を無効化
-        "--disable-extensions",
-        "--disable-component-extensions-with-background-pages",
-        "--disable-default-apps",
-        "--disable-features=TranslateUI,BlinkGenPropertyTrees",
-        "--disable-background-networking",
-        "--disable-background-timer-throttling",
-        "--disable-backgrounding-occluded-windows",
-        "--disable-breakpad",
-        "--disable-client-side-phishing-detection",
-        "--disable-hang-monitor",
-        "--disable-prompt-on-repost",
-        "--disable-sync",
-        "--disable-translate",
-        "--metrics-recording-only",
-        "--no-first-run",
-        "--safebrowsing-disable-auto-update",
-        "--password-store=basic",
-        "--use-mock-keychain",
-      ];
-
-      // 現在の環境を取得
-      const environment = getCurrentEnvironment();
-      console.log(`[initialize] 現在の環境: ${environment}`);
-
-      // ブラウザオプション
-      const launchOptions: LaunchOptions = {
-        headless: false, // Headlessモードを無効化（Bot検知対策）
-        userDataDir: this.userDataDir || undefined,
-        args: browserArgs,
-        defaultViewport: null,
-        ignoreDefaultArgs: ["--enable-automation"],
-      };
-
-      // 開発環境の場合は、ローカルのChromeを使用
-      if (environment === EnvironmentType.LOCAL) {
-        // OSに基づいてローカルのChromeパスを検出する
-        const chromePath = this.findLocalChromePath();
-        if (chromePath) {
-          console.log(`[initialize] Chromeパスを設定: ${chromePath}`);
-          launchOptions.executablePath = chromePath;
-        }
-      } else {
-        // 本番環境（Render）では設定を変えない - デフォルトまたはRenderのChrome自動検出に任せる
-        console.log(`[initialize] 本番環境のChromeを使用します`);
-      }
-
-      this.browser = await puppeteerExtra.launch(launchOptions);
-      console.log(`[initialize] ブラウザの起動に成功しました`);
+      // Puppeteerブラウザの起動
+      this.browser = await this.createBrowser();
 
       // ブラウザ起動後にuserDataDirの内容を確認
       if (this.userDataDir && fs.existsSync(this.userDataDir)) {
@@ -302,75 +244,54 @@ export class TwitterAutoOperator {
         const isLoggedIn = await this.verifyLoginStatus();
 
         console.log(`[initialize] ログイン状態: ${isLoggedIn}`);
-        // if (isLoggedIn) {
-        //   console.log(
-        //     `[initialize] 既存のプロファイルでログイン状態が確認できました`
-        //   );
-        //   return true;
-        // } else {
-        //   console.log(
-        //     `[initialize] 復元したプロファイルでのログインに失敗しました。新規ログインを試みます`
-        //   );
+        if (isLoggedIn) {
+          console.log(
+            `[initialize] 既存のプロファイルでログイン状態が確認できました`
+          );
+          return true;
+        } else {
+          console.log(
+            `[initialize] 復元したプロファイルでのログインに失敗しました。新規ログインを試みます`
+          );
 
-        //   // ブラウザを一旦閉じる
-        //   await this.close();
+          // 新しいプロファイルディレクトリを作成
+          await this.createNewUserDataDir();
 
-        //   // 新しいプロファイルディレクトリを作成
-        //   await this.createNewUserDataDir();
+          // ブラウザの再起動が必要:
+          // Puppeteerは起動後にuserDataDirを変更できないため、
+          // 新しいプロファイルディレクトリを使用するには新しいブラウザインスタンスが必要
+          if (this.browser) {
+            await this.browser.close();
+          }
+          this.browser = await this.createBrowser();
 
-        //   // ブラウザを再起動
-        //   const launchOptions: LaunchOptions = {
-        //     headless: false,
-        //     userDataDir: this.userDataDir || undefined,
-        //     args: [
-        //       "--no-sandbox",
-        //       "--disable-setuid-sandbox",
-        //       "--disable-infobars",
-        //       "--window-size=1366,768",
-        //       "--disable-blink-features=AutomationControlled",
-        //     ],
-        //     defaultViewport: null,
-        //   };
+          // 新規ログイン
+          const loggedIn = await this.login();
+          if (!loggedIn) {
+            console.error(`[initialize] 新規ログインに失敗しました`);
+            await this.close();
+            return false;
+          }
 
-        //   // OS に応じたChrome実行パスを設定
-        //   const environment = getCurrentEnvironment();
-        //   if (environment === EnvironmentType.LOCAL) {
-        //     const chromePath = this.findLocalChromePath();
-        //     if (chromePath) {
-        //       console.log(`[initialize] Chromeパスを設定: ${chromePath}`);
-        //       launchOptions.executablePath = chromePath;
-        //     }
-        //   }
+          // ログイン成功後はプロファイルを保存
+          console.log(`[initialize] 新しいプロファイルを保存します`);
 
-        //   this.browser = await puppeteerExtra.launch(launchOptions);
+          // プロファイル保存前にuserDataDirの内容を確認
+          if (this.userDataDir && fs.existsSync(this.userDataDir)) {
+            const dirContents = fs.readdirSync(this.userDataDir);
+            console.log(
+              `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
+                dirContents
+              )}`
+            );
+            console.log(
+              `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
+            );
+          }
 
-        //   // 新規ログイン
-        //   const loggedIn = await this.login();
-        //   if (!loggedIn) {
-        //     console.error(`[initialize] 新規ログインに失敗しました`);
-        //     await this.close();
-        //     return false;
-        //   }
-
-        //   // ログイン成功後はプロファイルを保存
-        //   console.log(`[initialize] 新しいプロファイルを保存します`);
-
-        //   // プロファイル保存前にuserDataDirの内容を確認
-        //   if (this.userDataDir && fs.existsSync(this.userDataDir)) {
-        //     const dirContents = fs.readdirSync(this.userDataDir);
-        //     console.log(
-        //       `[initialize] プロファイル保存前のuserDataDir内容: ${JSON.stringify(
-        //         dirContents
-        //       )}`
-        //     );
-        //     console.log(
-        //       `[initialize] プロファイル保存前のuserDataDir項目数: ${dirContents.length}`
-        //     );
-        //   }
-
-        //   await this.saveProfile();
-        //   return true;
-        // }
+          await this.saveProfile();
+          return true;
+        }
       } else {
         // 初回実行またはプロファイル復元に失敗した場合は新規ログイン
         const loggedIn = await this.login();
@@ -405,6 +326,72 @@ export class TwitterAutoOperator {
       return false;
     }
     return false;
+  }
+
+  /**
+   * 環境に適したブラウザインスタンスを作成する
+   * @returns ブラウザインスタンス
+   */
+  private async createBrowser(): Promise<Browser> {
+    console.log(`[createBrowser] ブラウザ起動オプションを設定します...`);
+
+    // リアルなブラウザ設定
+    const browserArgs = [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-infobars",
+      "--window-size=1366,768",
+      "--disable-blink-features=AutomationControlled", // 自動化検出を無効化
+      "--disable-extensions",
+      "--disable-component-extensions-with-background-pages",
+      "--disable-default-apps",
+      "--disable-features=TranslateUI,BlinkGenPropertyTrees",
+      "--disable-background-networking",
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-breakpad",
+      "--disable-client-side-phishing-detection",
+      "--disable-hang-monitor",
+      "--disable-prompt-on-repost",
+      "--disable-sync",
+      "--disable-translate",
+      "--metrics-recording-only",
+      "--no-first-run",
+      "--safebrowsing-disable-auto-update",
+      "--password-store=basic",
+      "--use-mock-keychain",
+    ];
+
+    // 現在の環境を取得
+    const environment = getCurrentEnvironment();
+    console.log(`[createBrowser] 現在の環境: ${environment}`);
+
+    // ブラウザオプション
+    const launchOptions: LaunchOptions = {
+      headless: false, // Headlessモードを無効化（Bot検知対策）
+      userDataDir: this.userDataDir || undefined,
+      args: browserArgs,
+      defaultViewport: null,
+      ignoreDefaultArgs: ["--enable-automation"],
+    };
+
+    // 開発環境の場合は、ローカルのChromeを使用
+    if (environment === EnvironmentType.LOCAL) {
+      // OSに基づいてローカルのChromeパスを検出する
+      const chromePath = this.findLocalChromePath();
+      if (chromePath) {
+        console.log(`[createBrowser] Chromeパスを設定: ${chromePath}`);
+        launchOptions.executablePath = chromePath;
+      }
+    } else {
+      // 本番環境（Render）では設定を変えない - デフォルトまたはRenderのChrome自動検出に任せる
+      console.log(`[createBrowser] 本番環境のChromeを使用します`);
+    }
+
+    console.log(`[createBrowser] ブラウザを起動します...`);
+    const browser = await puppeteerExtra.launch(launchOptions);
+    console.log(`[createBrowser] ブラウザの起動に成功しました`);
+    return browser;
   }
 
   /**
