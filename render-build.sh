@@ -1,35 +1,48 @@
 #!/usr/bin/env bash
-# エラーが発生したら即終了
+# exit on error
 set -o errexit
 
-echo "▶️ 環境情報を表示中..."
+# クリーンアップとデバッグ情報
+echo "クリーンアップと環境情報の表示..."
 echo "Node version: $(node -v)"
 echo "NPM version: $(npm -v)"
 
-# Puppeteer に Chrome を自動ダウンロードさせない（DLは手動で行う）
-export PUPPETEER_SKIP_DOWNLOAD=true
-
-echo "🧹 NPMキャッシュをクリア中..."
+# npmキャッシュをクリアして依存関係の問題を解決
+echo "NPMキャッシュをクリア中..."
 npm cache clean --force
 
-# node_modules を削除してクリーンインストール
+# 既存のnode_modules削除（もし存在すれば）
 if [ -d "node_modules" ]; then
-  echo "🧹 既存の node_modules を削除中..."
+  echo "既存のnode_modulesディレクトリを削除中..."
   rm -rf node_modules
 fi
 
-echo "📦 依存関係をインストール中 (npm ci)..."
-npm ci
+# 依存関係を強制的に再インストール
+echo "依存関係を強制的に再インストール中..."
+npm install --no-cache --force
 
-echo "🛠️ Google Chrome（通常版）をインストール中..."
-apt-get update && apt-get install -y wget gnupg2 && \
-wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && \
-apt-get install -y ./google-chrome-stable_current_amd64.deb
+# ビルド
+echo "プロジェクトをビルド中..."
+npm run build
 
-echo "📦 Puppeteer使用の準備完了"
+# Puppeteer関連の設定
+echo "Puppeteer設定を構成中..."
+# Ensure the Puppeteer cache directory exists
+PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
+mkdir -p $PUPPETEER_CACHE_DIR
 
-# ビルドコマンド（もし必要であれば）
-echo "🔧 プロジェクトをビルド中..."
-npm run build || echo "ℹ️ 'npm run build' skipped (no build script found)"
+# Install Puppeteer and download Chrome
+echo "Puppeteerとブラウザをインストール中..."
+npx puppeteer browsers install chrome
 
-echo "✅ ビルドスクリプト完了"
+# Store/pull Puppeteer cache with build cache
+if [[ ! -d $PUPPETEER_CACHE_DIR ]]; then 
+  echo "...Copying Puppeteer Cache from Build Cache"
+  # Copying from the actual path where Puppeteer stores its Chrome binary
+  cp -R /opt/render/project/src/.cache/puppeteer/chrome/ $PUPPETEER_CACHE_DIR
+else 
+  echo "...Storing Puppeteer Cache in Build Cache"
+  cp -R $PUPPETEER_CACHE_DIR /opt/render/project/src/.cache/puppeteer/chrome/
+fi
+
+echo "ビルドスクリプト完了" 
