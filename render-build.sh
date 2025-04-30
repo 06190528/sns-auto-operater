@@ -17,9 +17,9 @@ if [ -d "node_modules" ]; then
   rm -rf node_modules
 fi
 
-# 依存関係を強制的に再インストール
-echo "依存関係を強制的に再インストール中..."
-npm install --no-cache --force
+# より軽量なインストール方法
+echo "依存関係をインストール中..."
+npm ci
 
 # ビルド
 echo "プロジェクトをビルド中..."
