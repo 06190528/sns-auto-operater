@@ -335,13 +335,12 @@ export class TwitterAutoOperator {
   private async createBrowser(): Promise<Browser> {
     console.log(`[createBrowser] ブラウザ起動オプションを設定します...`);
 
-    // リアルなブラウザ設定
     const browserArgs = [
       "--no-sandbox",
       "--disable-setuid-sandbox",
       "--disable-infobars",
       "--window-size=1366,768",
-      "--disable-blink-features=AutomationControlled", // 自動化検出を無効化
+      "--disable-blink-features=AutomationControlled",
       "--disable-extensions",
       "--disable-component-extensions-with-background-pages",
       "--disable-default-apps",
@@ -362,33 +361,28 @@ export class TwitterAutoOperator {
       "--use-mock-keychain",
     ];
 
-    // 現在の環境を取得
     const environment = getCurrentEnvironment();
     console.log(`[createBrowser] 現在の環境: ${environment}`);
 
-    // ブラウザオプション
     const launchOptions: LaunchOptions = {
-      headless: false, // Headlessモードを無効化（Bot検知対策）
+      headless: true, // 本番環境ではtrueにしておくのが安全（RenderではGUIないため）
       userDataDir: this.userDataDir || undefined,
       args: browserArgs,
       defaultViewport: null,
       ignoreDefaultArgs: ["--enable-automation"],
     };
 
-    // 開発環境の場合は、ローカルのChromeを使用
     if (environment === EnvironmentType.LOCAL) {
-      // OSに基づいてローカルのChromeパスを検出する
       const chromePath = this.findLocalChromePath();
       if (chromePath) {
         console.log(`[createBrowser] Chromeパスを設定: ${chromePath}`);
         launchOptions.executablePath = chromePath;
       }
     } else {
-      // 本番環境（Render）では設定を変えない - デフォルトまたはRenderのChrome自動検出に任せる
       console.log(`[createBrowser] 本番環境のChromeを使用します`);
     }
 
-    console.log(`[createBrowser] ブラウザを起動します...`);
+    console.log(`[createBrowser] ステルスモードでブラウザを起動します...`);
     const browser = await puppeteerExtra.launch(launchOptions);
     console.log(`[createBrowser] ブラウザの起動に成功しました`);
     return browser;

@@ -143,3 +143,50 @@ export interface OperationResult {
    */
   error?: Error;
 }
+
+/**
+ * Twitter API クレデンシャル情報インターフェース
+ * X（旧Twitter）のAPI接続に必要な認証情報を格納
+ */
+export interface TwitterApi {
+  /**
+   * Xのクライアントアプリケーション識別子
+   * OAuth認証に使用
+   */
+  x_client_id: string;
+
+  /**
+   * Xのクライアントシークレット
+   * OAuth認証に使用
+   */
+  x_client_secret: string;
+
+  /**
+   * XのAPIキー
+   * APIリクエスト時の認証に使用
+   */
+  x_api_key: string;
+
+  /**
+   * XのAPIキーシークレット
+   * APIリクエスト時の認証に使用
+   */
+  x_api_key_secret: string;
+
+  /**
+   * アクセストークン（オプション）
+   * 既に取得済みの場合に設定
+   */
+  access_token?: string;
+
+  /**
+   * アクセストークンシークレット（オプション）
+   * 既に取得済みの場合に設定
+   */
+  access_token_secret?: string;
+
+  /**
+   * アクセストークンの有効期限（オプション）
+   */
+  expires_at?: Date;
+}

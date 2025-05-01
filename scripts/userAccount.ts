@@ -1,6 +1,10 @@
 import { db, admin } from "../config/firebase";
 import { TwitterAccount } from "../src/models/TwitterAccount";
-import { FollowUser, TwitterAccount as ITwitterAccount } from "../types";
+import {
+  FollowUser,
+  TwitterAccount as ITwitterAccount,
+  TwitterApi,
+} from "../types";
 import { createSafeIdFromEmail } from "../utils";
 import { getCurrentEnvironment } from "../utils";
 
@@ -137,4 +141,63 @@ export function generateProfilePath(account: TwitterAccount): string {
   return `profiles/${environment}/${safeId}/profile.zip`;
 }
 
-createAccount("akabe48koukei@gmail.com", "Atstki1192", "akabe48koukei");
+/**
+ * XのAPI認証情報をFirestoreのsecretsコレクションに保存する
+ *
+ * @param email メールアドレス（アカウント識別用）
+ * @param apiCredentials X(Twitter)のAPI認証情報
+ * @returns 保存操作が成功したかどうか
+ */
+export async function saveXSecrets(
+  email: string,
+  apiCredentials: TwitterApi
+): Promise<boolean> {
+  try {
+    console.log(
+      `[saveXSecrets] アカウント ${email} のシークレット情報を保存します`
+    );
+
+    if (!email) {
+      console.error("[saveXSecrets] メールアドレスが指定されていません");
+      return false;
+    }
+
+    // Firestoreでのドキュメントキーとして使用するID
+    const safeId = createSafeIdFromEmail(email);
+
+    // シークレット情報をまとめたオブジェクトを作成
+    const secretData = {
+      x: apiCredentials,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+
+    // secretsコレクションに保存
+    await db.collection("secrets").doc(safeId).set(secretData);
+
+    console.log(
+      `[saveXSecrets] アカウント ${email} のシークレット情報の保存が完了しました`
+    );
+    return true;
+  } catch (error) {
+    console.error(
+      `[saveXSecrets] シークレット情報の保存中にエラーが発生しました:`,
+      error
+    );
+    return false;
+  }
+}
+
+// createAccount("raryuhe@rapt.be", "wuhdyh-dipwaq-nUppe1", "22NxGq11mH63316");
+
+// // APIキーをFirestoreに保存する（実行例）
+// const twitterApiCredentials: TwitterApi = {
+//   x_client_id: "NWthb04yUGNXYU9ZRWRFRkJmUFA6MTpjaQ",
+//   x_client_secret: "C_jhWw4-oaklEI8mEikEdj3QGCzjqkBdOOWqKpSq3rjhIvmvNB",
+//   x_api_key: "a7fns4TlLfSlDysmRxR7dSfya",
+//   x_api_key_secret: "qz1BH4POM9mUe8kkDaqtEqCpicb6TT6coqqt4LgaemevoZNkYi",
+// };
+
+// saveXSecrets("raryuhe@rapt.be", twitterApiCredentials);
+
+// // アカウント作成のテスト呼び出し

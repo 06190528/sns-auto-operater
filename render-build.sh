@@ -17,9 +17,15 @@ if [ -d "node_modules" ]; then
   rm -rf node_modules
 fi
 
-# 依存関係を強制的に再インストール
-echo "依存関係を強制的に再インストール中..."
-npm install --no-cache --force
+# 依存関係をインストール - 高速な方法を使用
+echo "依存関係をインストール中..."
+npm ci || npm install
+
+# 必要なpuppeteer関連パッケージが確実にインストールされているか確認
+echo "puppeteer-extraと拡張プラグインの確認とインストール..."
+npm list puppeteer-extra || npm install puppeteer-extra --save
+npm list puppeteer-extra-plugin-stealth || npm install puppeteer-extra-plugin-stealth --save
+npm list puppeteer-extra-plugin-anonymize-ua || npm install puppeteer-extra-plugin-anonymize-ua --save
 
 # ビルド
 echo "プロジェクトをビルド中..."

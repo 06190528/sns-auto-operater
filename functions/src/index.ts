@@ -1,0 +1,269 @@
+/**
+ * Import function triggers from their respective submodules:
+ *
+ * import {onCall} from "firebase-functions/v2/https";
+ * import {onDocumentWritten} from "firebase-functions/v2/firestore";
+ *
+ * See a full list of supported triggers at https://firebase.google.com/docs/functions
+ */
+
+import { onRequest } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
+import * as admin from "firebase-admin";
+import {
+  AccountInfo,
+  ApiResponse,
+  TwitterApi,
+  TwitterAccountAllInfo,
+} from "./types";
+import { createSafeId } from "./utils/helpers";
+
+// Firebaseを初期化
+admin.initializeApp();
+
+/**
+ * アカウント一覧を取得するエンドポイント
+ */
+export const fetchAllAccounts = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "GET") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。GETリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info("アカウント一覧を取得します", { structuredData: true });
+
+    // クエリパラメータから取得件数を取得（デフォルト値: 100）
+    const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
+
+    // email_accountsコレクションからアカウント情報を取得
+    const querySnapshot = await admin
+      .firestore()
+      .collection("email_accounts")
+      .limit(limit)
+      .get();
+
+    if (querySnapshot.empty) {
+      logger.info("アカウントが見つかりませんでした");
+      res.status(200).json({
+        success: true,
+        message: "アカウントが見つかりませんでした",
+        data: [],
+      } as ApiResponse);
+      return;
+    }
+
+    // 取得結果を配列に格納
+    const accounts: AccountInfo[] = [];
+
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      if (data && data.x) {
+        // xフィールドからアカウント情報を取得
+        const accountInfo: AccountInfo = {
+          email: data.x.email || "",
+          name: data.x.name || "",
+          password: data.x.password || "",
+          createdAt: data.createdAt || null,
+          updatedAt: data.updatedAt || null,
+        };
+        accounts.push(accountInfo);
+      }
+    });
+
+    logger.info(`${accounts.length}件のアカウントを取得しました`);
+
+    // 成功レスポンスを返す
+    res.status(200).json({
+      success: true,
+      message: `${accounts.length}件のアカウントを取得しました`,
+      data: accounts,
+    } as ApiResponse);
+  } catch (error) {
+    // エラーログの出力
+    logger.error("アカウント情報取得中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "アカウント情報の取得中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
+
+/**
+ * 特定のアカウントのTwitter API情報を取得するエンドポイント
+ */
+export const getTwitterSecrets = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "GET") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。GETリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    // emailパラメータの確認
+    const email = req.query.email as string;
+    if (!email) {
+      res.status(400).json({
+        success: false,
+        message: "メールアドレスが指定されていません。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info(`アカウント ${email} のTwitter API情報を取得します`, {
+      structuredData: true,
+    });
+
+    // メールアドレスからsafeIdを生成
+    const safeId = createSafeId(email);
+
+    // secretsコレクションからデータを取得
+    const docSnapshot = await admin
+      .firestore()
+      .collection("secrets")
+      .doc(safeId)
+      .get();
+
+    if (!docSnapshot.exists) {
+      logger.info(
+        `アカウント ${email} のシークレット情報が見つかりませんでした`
+      );
+      res.status(404).json({
+        success: false,
+        message: "シークレット情報が見つかりませんでした",
+      } as ApiResponse);
+      return;
+    }
+
+    const data = docSnapshot.data();
+    if (!data || !data.x) {
+      logger.info(
+        `アカウント ${email} のTwitter API情報が見つかりませんでした`
+      );
+      res.status(404).json({
+        success: false,
+        message: "Twitter API情報が見つかりませんでした",
+      } as ApiResponse);
+      return;
+    }
+
+    // TwitterApi型にマッピング
+    const twitterApi: TwitterApi = {
+      x_client_id: data.x.x_client_id || "",
+      x_client_secret: data.x.x_client_secret || "",
+      x_api_key: data.x.x_api_key || "",
+      x_api_key_secret: data.x.x_api_key_secret || "",
+      access_token: data.x.access_token || undefined,
+      access_token_secret: data.x.access_token_secret || undefined,
+      expires_at: data.x.expires_at || null,
+    };
+
+    logger.info(`アカウント ${email} のTwitter API情報を取得しました`);
+
+    // 成功レスポンスを返す
+    res.status(200).json({
+      success: true,
+      message: "Twitter API情報を取得しました",
+      data: twitterApi,
+    } as ApiResponse);
+  } catch (error) {
+    // エラーログの出力
+    logger.error("Twitter API情報取得中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "Twitter API情報の取得中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
+
+/**
+ * 特定のアカウントの全情報を取得するエンドポイント
+ * TwitterAccountAllInfoクラスを使用
+ */
+export const getAccountInfo = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "GET") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。GETリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    // emailパラメータの確認
+    const email = req.query.email as string;
+    if (!email) {
+      res.status(400).json({
+        success: false,
+        message: "メールアドレスが指定されていません。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info(`アカウント ${email} の情報を取得します`, {
+      structuredData: true,
+    });
+
+    // TwitterAccountAllInfoクラスのinitメソッドを使用してアカウント情報を取得
+    const account = await TwitterAccountAllInfo.init(email);
+
+    if (!account) {
+      logger.info(`アカウント ${email} の情報が見つかりませんでした`);
+      res.status(404).json({
+        success: false,
+        message: "アカウント情報が見つかりませんでした",
+      } as ApiResponse);
+      return;
+    }
+
+    // レスポンス用のデータ作成
+    const responseData = {
+      email: account.accountInfo?.email,
+      name: account.accountInfo?.name,
+      hasApiCredentials: !!account.twitterApi?.x_api_key,
+      apiInfo: account.twitterApi
+        ? {
+            hasApiKey: !!account.twitterApi.x_api_key,
+            hasClientId: !!account.twitterApi.x_client_id,
+            hasAccessToken: !!account.twitterApi.access_token,
+          }
+        : null,
+    };
+
+    logger.info(`アカウント ${email} の情報を取得しました`);
+
+    // 成功レスポンスを返す
+    res.status(200).json({
+      success: true,
+      message: "アカウント情報を取得しました",
+      data: responseData,
+    } as ApiResponse);
+  } catch (error) {
+    // エラーログの出力
+    logger.error("アカウント情報取得中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "アカウント情報の取得中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
