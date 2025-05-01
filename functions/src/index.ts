@@ -222,7 +222,7 @@ export const getAccountInfo = onRequest({ cors: true }, async (req, res) => {
     });
 
     // TwitterAccountAllInfoクラスのinitメソッドを使用してアカウント情報を取得
-    const account = await TwitterAccountAllInfo.init(email);
+    const account = await TwitterAccountAllInfo.init(email, admin);
 
     if (!account) {
       logger.info(`アカウント ${email} の情報が見つかりませんでした`);
@@ -263,6 +263,122 @@ export const getAccountInfo = onRequest({ cors: true }, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "アカウント情報の取得中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
+
+/**
+ * テスト用：特定のアカウントの全情報を取得して詳細に出力するエンドポイント
+ */
+export const testAccount = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "GET") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。GETリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    // emailパラメータの確認
+    const email = req.query.email as string;
+    if (!email) {
+      res.status(400).json({
+        success: false,
+        message: "メールアドレスが指定されていません。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info(`[テスト] アカウント ${email} の詳細情報を取得します`, {
+      structuredData: true,
+    });
+
+    // TwitterAccountAllInfoのインスタンスを初期化
+    const account = await TwitterAccountAllInfo.init(email, admin);
+
+    if (!account) {
+      logger.info(`アカウント ${email} の情報が見つかりませんでした`);
+      res.status(404).json({
+        success: false,
+        message: "アカウント情報が見つかりませんでした",
+      } as ApiResponse);
+      return;
+    }
+
+    // アカウント情報の整形（センシティブ情報はマスク）
+    const accountInfo = account.accountInfo
+      ? {
+          email: account.accountInfo.email,
+          name: account.accountInfo.name,
+          password: account.accountInfo.password
+            ? `${account.accountInfo.password.substring(0, 2)}****`
+            : null,
+          createdAt: account.accountInfo.createdAt
+            ? account.accountInfo.createdAt.toDate().toISOString()
+            : null,
+          updatedAt: account.accountInfo.updatedAt
+            ? account.accountInfo.updatedAt.toDate().toISOString()
+            : null,
+        }
+      : null;
+
+    // API情報の整形（センシティブ情報はマスク）
+    const twitterApiInfo = account.twitterApi
+      ? {
+          x_client_id: account.twitterApi.x_client_id
+            ? `${account.twitterApi.x_client_id.substring(0, 5)}****`
+            : null,
+          x_client_secret: account.twitterApi.x_client_secret
+            ? `${account.twitterApi.x_client_secret.substring(0, 5)}****`
+            : null,
+          x_api_key: account.twitterApi.x_api_key
+            ? `${account.twitterApi.x_api_key.substring(0, 5)}****`
+            : null,
+          x_api_key_secret: account.twitterApi.x_api_key_secret
+            ? `${account.twitterApi.x_api_key_secret.substring(0, 5)}****`
+            : null,
+          access_token: account.twitterApi.access_token
+            ? `${account.twitterApi.access_token.substring(0, 5)}****`
+            : null,
+          access_token_secret: account.twitterApi.access_token_secret
+            ? `${account.twitterApi.access_token_secret.substring(0, 5)}****`
+            : null,
+          expires_at: account.twitterApi.expires_at,
+        }
+      : null;
+
+    // 詳細情報の作成
+    const detailedInfo = {
+      safeId: account.safeId,
+      accountInfo,
+      twitterApiInfo,
+      apiCredentials: {
+        hasApiKey: !!account.twitterApi?.x_api_key,
+        hasClientId: !!account.twitterApi?.x_client_id,
+        hasAccessToken: !!account.twitterApi?.access_token,
+      },
+    };
+
+    logger.info(`アカウント ${email} の詳細情報を取得しました`);
+
+    // 成功レスポンスを返す
+    res.status(200).json({
+      success: true,
+      message: "アカウントの詳細情報を取得しました",
+      data: detailedInfo,
+    } as ApiResponse);
+  } catch (error) {
+    // エラーログの出力
+    logger.error("アカウント詳細情報取得中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "アカウント詳細情報の取得中にエラーが発生しました",
       error: error instanceof Error ? error.message : "不明なエラー",
     } as ApiResponse);
   }
