@@ -222,7 +222,7 @@ export const getAccountInfo = onRequest({ cors: true }, async (req, res) => {
     });
 
     // TwitterAccountAllInfoクラスのinitメソッドを使用してアカウント情報を取得
-    const account = await TwitterAccountAllInfo.init(email, admin);
+    const account = await TwitterAccountAllInfo.init(email);
 
     if (!account) {
       logger.info(`アカウント ${email} の情報が見つかりませんでした`);
@@ -298,7 +298,7 @@ export const testAccount = onRequest({ cors: true }, async (req, res) => {
     });
 
     // TwitterAccountAllInfoのインスタンスを初期化
-    const account = await TwitterAccountAllInfo.init(email, admin);
+    const account = await TwitterAccountAllInfo.init(email);
 
     if (!account) {
       logger.info(`アカウント ${email} の情報が見つかりませんでした`);

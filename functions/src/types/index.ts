@@ -118,13 +118,9 @@ export class TwitterAccountAllInfo {
    * インスタンスを初期化する
    * メールアドレスからアカウント情報と関連するTwitter API情報を取得する
    * @param email メールアドレス
-   * @param adminInstance Firebase Admin インスタンス
    * @returns 初期化されたTwitterAccountAllInfoインスタンス、または取得失敗時はnull
    */
-  static async init(
-    email: string,
-    adminInstance: typeof admin
-  ): Promise<TwitterAccountAllInfo | null> {
+  static async init(email: string): Promise<TwitterAccountAllInfo | null> {
     if (!email) return null;
 
     const safeId = createSafeId(email);
@@ -132,14 +128,14 @@ export class TwitterAccountAllInfo {
 
     try {
       // アカウント情報の取得
-      const accountDoc = await adminInstance
+      const accountDoc = await admin
         .firestore()
         .collection("email_accounts")
         .doc(safeId)
         .get();
 
       // シークレット情報の取得
-      const secretDoc = await adminInstance
+      const secretDoc = await admin
         .firestore()
         .collection("secrets")
         .doc(safeId)

@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import * as path from "path";
 import * as fs from "fs";
 import { TwitterAccountAllInfo } from "./types";
+import { RecommendedNewActressesAccount } from "../accounts/raryuhe@rapt.be";
 
 // サービスアカウントのJSONファイルのパス（ローカル開発環境用）
 const serviceAccountPath = path.resolve(
@@ -42,7 +43,7 @@ async function testTwitterAccountAllInfo(email: string) {
 
   try {
     // TwitterAccountAllInfoのインスタンスを初期化（adminインスタンスを渡す）
-    const account = await TwitterAccountAllInfo.init(email, admin);
+    const account = await TwitterAccountAllInfo.init(email);
 
     if (!account) {
       console.log(`アカウント ${email} は見つかりませんでした。`);
@@ -129,16 +130,45 @@ async function testTwitterAccountAllInfo(email: string) {
   }
 }
 
+/**
+ * RecommendedNewActressesAccountのpost関数をテストする関数
+ */
+async function testRecommendedNewActressesPost() {
+  console.log("\n=== RecommendedNewActressesAccount post関数テスト ===");
+
+  try {
+    // RecommendedNewActressesAccountのインスタンスを生成
+    const account = new RecommendedNewActressesAccount();
+
+    console.log("アカウントインスタンスを生成しました");
+
+    // post関数を実行（引数なし - 内部で新人女優情報を取得して処理）
+    console.log("post関数を実行します...");
+    const result = await account.post();
+    console.log(`投稿結果: ${result ? "成功" : "失敗"}`);
+  } catch (error) {
+    console.error("post関数テスト中にエラーが発生しました:", error);
+  }
+}
+
 // コマンドライン引数からメールアドレスを取得
 const email = process.argv[2] || "raryuhe@rapt.be";
 
 // テスト実行
-testTwitterAccountAllInfo(email)
-  .then(() => {
+(async () => {
+  try {
+    // アカウント情報のテスト
+    await testTwitterAccountAllInfo(email);
+
+    // 特定のアカウントのpost関数をテスト
+    if (email === "raryuhe@rapt.be") {
+      await testRecommendedNewActressesPost();
+    }
+
     console.log("\nテスト完了");
     process.exit(0);
-  })
-  .catch((error) => {
-    console.error("エラーが発生しました:", error);
+  } catch (error) {
+    console.error("テスト実行中にエラーが発生しました:", error);
     process.exit(1);
-  });
+  }
+})();
