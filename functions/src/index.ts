@@ -17,6 +17,7 @@ import {
   TwitterAccountAllInfo,
 } from "./types";
 import { createSafeId } from "./utils/helpers";
+import { postCommonByEmail } from "./common";
 
 // Firebaseを初期化
 admin.initializeApp();
@@ -379,6 +380,64 @@ export const testAccount = onRequest({ cors: true }, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "アカウント詳細情報の取得中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
+
+/**
+ * 特定のメールアドレスのアカウントでpost処理を実行するエンドポイント
+ */
+export const postByEmail = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "POST") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。POSTリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    // emailパラメータの確認（リクエストボディから取得）
+    const email = req.body?.email;
+    if (!email) {
+      res.status(400).json({
+        success: false,
+        message: "メールアドレスが指定されていません。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info(`アカウント ${email} のpost処理を開始します`, {
+      structuredData: true,
+    });
+
+    // postCommonByEmail関数を呼び出し
+    const result = await postCommonByEmail(email);
+
+    if (result) {
+      logger.info(`アカウント ${email} のpost処理が完了しました`);
+      res.status(200).json({
+        success: true,
+        message: "post処理が正常に完了しました",
+      } as ApiResponse);
+    } else {
+      logger.warn(`アカウント ${email} のpost処理が失敗しました`);
+      res.status(400).json({
+        success: false,
+        message: "post処理が失敗しました",
+      } as ApiResponse);
+    }
+  } catch (error) {
+    // エラーログの出力
+    logger.error("post処理中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "post処理中にエラーが発生しました",
       error: error instanceof Error ? error.message : "不明なエラー",
     } as ApiResponse);
   }
