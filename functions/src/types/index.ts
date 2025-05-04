@@ -34,18 +34,35 @@ export interface TwitterApi {
    * アクセストークン（オプション）
    * 既に取得済みの場合に設定
    */
-  access_token?: string;
+  access_token: string;
 
   /**
    * アクセストークンシークレット（オプション）
    * 既に取得済みの場合に設定
    */
-  access_token_secret?: string;
+  access_token_secret: string;
 
   /**
    * アクセストークンの有効期限（オプション）
    */
   expires_at?: Date | null;
+}
+
+/**
+ * ツイート投稿結果インターフェース
+ * ツイート投稿処理の結果情報を格納
+ */
+export interface TweetResult {
+  /**
+   * 投稿が成功したかどうか
+   */
+  success: boolean;
+
+  /**
+   * 投稿されたツイートのID
+   * 成功時にはツイートIDが入り、失敗時は空文字列
+   */
+  tweetId: string;
 }
 
 /**

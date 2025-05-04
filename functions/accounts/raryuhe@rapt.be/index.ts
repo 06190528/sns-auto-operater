@@ -3,6 +3,9 @@ import { AbstractAccount } from "../abstractAccount";
 import { NewActress, NewActressResponse } from "./types";
 import axios from "axios";
 import * as cheerio from "cheerio";
+import { formatDate, parseDate, createSafeId } from "../../src/utils/helpers";
+import { TweetResult } from "../../src/types";
+import { generateWithGemini } from "../../src/utils/gemini";
 
 /**
  * おすすめの新人女優を投稿するアカウント
@@ -21,6 +24,12 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
    * @returns 投稿が成功したかどうか
    */
   async post(): Promise<boolean> {
+    const canPostYet = await this.canPostNumber();
+    if (!canPostYet) {
+      console.log("投稿可能な日付ではありません");
+      return false;
+    }
+
     try {
       // アカウント初期化
       const initialized = await this.initialize();
@@ -32,7 +41,87 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
       // 新人女優情報を取得
       const newActresses = await this.fetchNewActresses();
 
-      console.log(newActresses);
+      //firestoreに保存したデータと被っていない女優のみ(未投稿)だけを選別
+      // 今月のデータを取得
+      const today = new Date();
+      const currentYear = today.getFullYear();
+      const currentMonth = today.getMonth() + 1; // JavaScriptの月は0から始まるため+1
+
+      // 今月すでに投稿した女優のデータを取得
+      const postedActresses = await this.getPostsByMonth(
+        currentYear,
+        currentMonth
+      );
+      console.log(`今月すでに投稿した女優: ${JSON.stringify(postedActresses)}`);
+
+      // 投稿済み女優の名前リストを作成
+      const postedActressNames = postedActresses.map(
+        (item) => item.actress.name
+      );
+      console.log(`投稿済み女優名: ${postedActressNames.join(", ")}`);
+
+      // 未投稿の女優のみをフィルタリング
+      const unpostedActresses = newActresses.filter(
+        (actress) => !postedActressNames.includes(actress.name)
+      );
+      console.log(`未投稿の女優: ${unpostedActresses.length}人`);
+
+      // 未投稿の女優から1人選択（投稿がない場合はスキップ）
+      if (unpostedActresses.length === 0) {
+        console.log("今月未投稿の新人女優はいません");
+        return true; // 処理成功として終了
+      }
+
+      const unReplyNewActresses: NewActress[] = unpostedActresses.slice(0, 1); // 最初の一つだけ返す
+      console.log(`未投稿の女優: ${JSON.stringify(unReplyNewActresses)}`);
+
+      //プライベートtweetWithImageUrls関数を呼ぶ、成功したもののtweetIdと女優情報を配列に入れる
+      const tweetedNewActressesWithTweetIds: {
+        tweetId: string;
+        actress: NewActress;
+      }[] = [];
+
+      for (const actress of unReplyNewActresses) {
+        //コンテンツをAIを用いて生成する
+        const content = await this.generateContent(actress);
+        console.log(`生成されたコンテンツ: ${content}`);
+        const tweetResult = (await this.tweetWithImageUrls(content, [
+          actress.imageUrl,
+        ])) as TweetResult;
+
+        console.log(`tweetResult: ${JSON.stringify(tweetResult)}`);
+
+        if (tweetResult.success) {
+          tweetedNewActressesWithTweetIds.push({
+            tweetId: tweetResult.tweetId,
+            actress: actress, // 正しい形式でデータを格納
+          });
+        }
+      }
+
+      //帰ってきた女優のみをfirestoreに保存、成功したtweetIdからアフィリエイト(管熟女アカウント)にリプライさせる
+      for (const tweetedNewActressWithTweetId of tweetedNewActressesWithTweetIds) {
+        // 保存するデータを準備
+        // savePostToFirestoreは内部でこれを展開するので、
+        // actress フィールドを明示的に指定して、その中に NewActress データを入れる
+        const dataToSave = {
+          actress: tweetedNewActressWithTweetId.actress,
+        };
+
+        const saved = await this.savePostToFirestore(
+          tweetedNewActressWithTweetId.tweetId,
+          dataToSave // 修正: actressオブジェクトを含むオブジェクトを渡す
+        );
+
+        if (saved) {
+          console.log(
+            `${tweetedNewActressWithTweetId.actress.name}を保存しました`
+          );
+
+          //アフィリエイトのリプライを作成する
+          //onRequestのリプライ関数を呼ぶ
+        }
+      }
 
       return true;
     } catch (error) {
@@ -464,5 +553,210 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
     // 両方の方法でデータが取得できなかった場合は空の配列を返す
     console.log("データを抽出できませんでした");
     return [];
+  }
+
+  /**
+   * 新人女優の情報に基づいてツイート内容を生成する
+   * @param actress 新人女優情報
+   * @returns 生成されたツイート内容
+   */
+  async generateContent(actress: NewActress): Promise<string> {
+    if (!this.geminiApiKey) {
+      console.error("Gemini APIキーが設定されていません");
+      return this.getDefaultContent(actress);
+    }
+
+    try {
+      if (!this.accountInfo || !this.accountInfo.twitterApi) {
+        console.error("アカウント情報が初期化されていません");
+        return this.getDefaultContent(actress);
+      }
+
+      // 発売日が今日かどうか確認
+      let isReleasedToday = false;
+      let releaseDateText = "";
+
+      if (actress.releaseDate) {
+        try {
+          const parsedReleaseDate = parseDate(actress.releaseDate);
+          if (parsedReleaseDate) {
+            const today = new Date();
+
+            isReleasedToday =
+              parsedReleaseDate.getDate() === today.getDate() &&
+              parsedReleaseDate.getMonth() === today.getMonth() &&
+              parsedReleaseDate.getFullYear() === today.getFullYear();
+
+            releaseDateText = isReleasedToday
+              ? "本日発売"
+              : `${actress.releaseDate}発売`;
+          } else {
+            releaseDateText = `${actress.releaseDate}発売`;
+          }
+        } catch (error) {
+          console.error(
+            `発売日のパースに失敗しました: ${actress.releaseDate}`,
+            error
+          );
+          releaseDateText = actress.releaseDate
+            ? `${actress.releaseDate}発売`
+            : "発売日情報あり";
+        }
+      } else {
+        releaseDateText = "発売日未定";
+      }
+
+      // 発売日についての指示文
+      const releaseDateInstruction = isReleasedToday
+        ? "- 「本日発売」「今日リリース」などと言及してください"
+        : actress.releaseDate
+        ? `- 発売日(${actress.releaseDate})について触れてください`
+        : "- 発売日については触れなくても構いません";
+
+      // Gemini用のプロンプトを構築
+      const prompt = `
+新人AV女優について以下の情報を元にして、魅力的なツイート文章（150文字以内）を作成してください。
+専門家として自分の視点からコメントするような形式にしてください。
+
+【女優情報】
+・名前: ${actress.name}
+・所属スタジオ: ${actress.studio}
+・発売日: ${actress.releaseDate || "未定"}
+・作品タイトル: ${actress.workTitle || "不明"}
+・品番: ${actress.productNumber || "不明"}
+
+【ツイート例】
+「注目の新人#女優名 さんデビュー作が配信開始！スレンダーボディと愛らしい笑顔が特徴的。初々しさを残しつつも、情熱的な表現力に驚きました。これからの活躍に期待大です！！。 #新人AV女優」
+
+【注意点】
+- ハッシュタグ #${actress.name} を必ず含めてください
+- 必ず150文字以内にしてください
+${releaseDateInstruction}
+- 専門家として自分の言葉で評価するトーンにしてください
+- 過度に露骨な表現は避けてください
+- 最後に #新人AV女優 のハッシュタグを入れてください
+`;
+
+      // Gemini APIで内容を生成
+      const content = await generateWithGemini(prompt, this.geminiApiKey);
+
+      // 生成された内容がない場合はデフォルトコンテンツを返す
+      if (!content) {
+        console.error("コンテンツの生成に失敗しました");
+        return this.getDefaultContent(actress);
+      }
+
+      // 文字数制限（280文字）を超えないように調整
+      return content.length > 280 ? content.substring(0, 277) + "..." : content;
+    } catch (error) {
+      console.error("コンテンツ生成中にエラーが発生しました:", error);
+      return this.getDefaultContent(actress);
+    }
+  }
+
+  /**
+   * デフォルトのツイート内容を生成する
+   * @param actress 新人女優情報
+   * @returns デフォルトのツイート内容
+   */
+  private getDefaultContent(actress: NewActress): string {
+    // 発売日がnullまたは無効な形式の場合は今日の日付を使用
+    let releaseDate = new Date();
+
+    if (actress.releaseDate) {
+      try {
+        const parsedDate = parseDate(actress.releaseDate);
+        if (parsedDate) {
+          releaseDate = parsedDate;
+        }
+      } catch (error) {
+        // パース失敗時は今日の日付を使用（すでに設定済み）
+        console.error(
+          `発売日のパースに失敗しました: ${actress.releaseDate}`,
+          error
+        );
+      }
+    }
+
+    const today = new Date();
+
+    // 発売日が今日かどうかチェック
+    const isReleasedToday =
+      releaseDate.getDate() === today.getDate() &&
+      releaseDate.getMonth() === today.getMonth() &&
+      releaseDate.getFullYear() === today.getFullYear();
+
+    const releaseDateText = isReleasedToday
+      ? "本日発売"
+      : `${actress.releaseDate || "発売日未定"}発売`;
+
+    return `注目の新人 #${
+      actress.name
+    } さんの${releaseDateText}作品を紹介します！${
+      actress.studio
+    }からデビュー。${
+      actress.workTitle ? `「${actress.workTitle}」` : ""
+    } 新たな才能の登場に期待しましょうや！ #新人AV女優`;
+  }
+
+  /**
+   * 指定した月のFirestoreのpostsからレコードを取得する
+   * @param year 年（例: 2025）
+   * @param month 月（1-12）
+   * @returns 指定した月の投稿データの配列
+   */
+  private async getPostsByMonth(
+    year: number,
+    month: number
+  ): Promise<Array<{ tweetId: string; actress: NewActress }>> {
+    try {
+      if (!year || !month || month < 1 || month > 12) {
+        throw new Error("有効な年月を指定してください");
+      }
+
+      // Firestoreからデータを取得するためのクエリを構築
+      const safeId = createSafeId(this.email);
+      const postsRef = admin
+        .firestore()
+        .collection("email_accounts")
+        .doc(safeId)
+        .collection("posts");
+
+      // 指定した月の開始日と終了日を作成
+      const startDate = new Date(year, month - 1, 1); // month - 1 は JavaScript の月が0から始まるため
+      const endDate = new Date(year, month, 0); // 翌月の0日 = 当月の末日
+      endDate.setHours(23, 59, 59, 999); // 月末の終了時刻に設定
+
+      // createdAtタイムスタンプで範囲検索
+      const snapshots = await postsRef
+        .where("createdAt", ">=", admin.firestore.Timestamp.fromDate(startDate))
+        .where("createdAt", "<=", admin.firestore.Timestamp.fromDate(endDate))
+        .orderBy("createdAt", "desc")
+        .get();
+
+      if (snapshots.empty) {
+        console.log(`${year}年${month}月のデータは見つかりませんでした`);
+        return [];
+      }
+
+      // データをフォーマットして返す
+      const results: Array<{ tweetId: string; actress: NewActress }> = [];
+      snapshots.forEach((doc) => {
+        const data = doc.data();
+        console.log(`data: ${JSON.stringify(data)}`);
+        results.push({
+          tweetId: data.tweetId,
+          actress: data.actress as NewActress,
+        });
+      });
+
+      console.log(
+        `${year}年${month}月のデータを${results.length}件取得しました`
+      );
+      return results;
+    } catch (error) {
+      console.error("指定した月のデータ取得中にエラーが発生しました:", error);
+      return [];
+    }
   }
 }

@@ -1,3 +1,6 @@
+//onRequest のリプライ関数を呼ぶ
+これを実装する
+
 # Puppeteer Twitter Bot
 
 A Twitter bot using Puppeteer for automation and Firebase for data storage. This bot can manage multiple Twitter accounts, handle login information securely, and track follow/unfollow actions.

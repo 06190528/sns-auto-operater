@@ -1,38 +1,12 @@
 import * as admin from "firebase-admin";
-import * as path from "path";
-import * as fs from "fs";
 import { TwitterAccountAllInfo } from "./types";
 import { RecommendedNewActressesAccount } from "../accounts/raryuhe@rapt.be";
+import { saveGeminiSecret } from "./saveSecrets";
+import { generateWithGemini } from "./utils/gemini";
+import { initializeFirebaseAdmin } from "./utils/firebase";
 
-// サービスアカウントのJSONファイルのパス（ローカル開発環境用）
-const serviceAccountPath = path.resolve(
-  __dirname,
-  "../../config/keys/sns-auto-operater-firebase-adminsdk-fbsvc-834a26132a.json"
-);
-
-console.log("serviceAccountPath", serviceAccountPath);
-
-// Firebaseの初期化（すでに初期化されている場合はスキップ）
-if (admin.apps.length === 0) {
-  try {
-    // サービスアカウントファイルが存在する場合はそれを使用
-    if (fs.existsSync(serviceAccountPath)) {
-      const serviceAccount = require(serviceAccountPath);
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
-      console.log("admin", admin);
-      console.log("Firebase初期化成功 (ローカルサービスアカウント使用)");
-    } else {
-      // 環境変数またはデフォルト設定で初期化
-      admin.initializeApp();
-      console.log("Firebase初期化成功 (デフォルト認証情報使用)");
-    }
-  } catch (error) {
-    console.error("Firebase初期化中にエラーが発生しました:", error);
-    process.exit(1);
-  }
-}
+// Firebaseの初期化
+initializeFirebaseAdmin();
 
 /**
  * TwitterAccountAllInfoをテストする関数
@@ -42,7 +16,7 @@ async function testTwitterAccountAllInfo(email: string) {
   console.log(`アカウント ${email} の情報を取得します...`);
 
   try {
-    // TwitterAccountAllInfoのインスタンスを初期化（adminインスタンスを渡す）
+    // TwitterAccountAllInfoのインスタンスを初期化
     const account = await TwitterAccountAllInfo.init(email);
 
     if (!account) {
@@ -139,6 +113,7 @@ async function testRecommendedNewActressesPost() {
   try {
     // RecommendedNewActressesAccountのインスタンスを生成
     const account = new RecommendedNewActressesAccount();
+    await account.initialize();
 
     console.log("アカウントインスタンスを生成しました");
 
@@ -157,18 +132,8 @@ const email = process.argv[2] || "raryuhe@rapt.be";
 // テスト実行
 (async () => {
   try {
-    // アカウント情報のテスト
-    await testTwitterAccountAllInfo(email);
-
-    // 特定のアカウントのpost関数をテスト
-    if (email === "raryuhe@rapt.be") {
-      await testRecommendedNewActressesPost();
-    }
-
-    console.log("\nテスト完了");
-    process.exit(0);
+    await testRecommendedNewActressesPost();
   } catch (error) {
     console.error("テスト実行中にエラーが発生しました:", error);
-    process.exit(1);
   }
 })();
