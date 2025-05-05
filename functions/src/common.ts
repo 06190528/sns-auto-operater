@@ -1,9 +1,7 @@
 import { AccountFactory } from "../accounts/accountFactory";
 import * as admin from "firebase-admin";
 import axios from "axios";
-import { initializeFirebaseAdmin } from "./utils/firebase";
-
-initializeFirebaseAdmin();
+import { getFirestore } from "./utils/firebase";
 
 /**
  * メールアドレスに基づいて適切なアカウントクラスのインスタンスを生成し、post関数を実行する
@@ -78,10 +76,8 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
     );
 
     // Firestoreからスケジュール情報を取得
-    const schedulesSnapshot = await admin
-      .firestore()
-      .collection("onSchedule")
-      .get();
+    const db = getFirestore();
+    const schedulesSnapshot = await db.collection("onSchedule").get();
 
     if (schedulesSnapshot.empty) {
       console.log(
@@ -208,5 +204,3 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
     return false;
   }
 }
-
-postOnScheduleOrigin();

@@ -18,9 +18,7 @@ import {
 } from "./types";
 import { createSafeId } from "./utils/helpers";
 import { postCommonByEmail, postOnScheduleOrigin } from "./common";
-
-// Firebaseを初期化
-admin.initializeApp();
+import { getFirestore, getAdmin } from "./utils/firebase";
 
 /**
  * アカウント一覧を取得するエンドポイント
@@ -43,8 +41,8 @@ export const fetchAllAccounts = onRequest({ cors: true }, async (req, res) => {
     const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
 
     // email_accountsコレクションからアカウント情報を取得
-    const querySnapshot = await admin
-      .firestore()
+    const db = getFirestore();
+    const querySnapshot = await db
       .collection("email_accounts")
       .limit(limit)
       .get();
@@ -131,11 +129,8 @@ export const getTwitterSecrets = onRequest({ cors: true }, async (req, res) => {
     const safeId = createSafeId(email);
 
     // secretsコレクションからデータを取得
-    const docSnapshot = await admin
-      .firestore()
-      .collection("secrets")
-      .doc(safeId)
-      .get();
+    const db = getFirestore();
+    const docSnapshot = await db.collection("secrets").doc(safeId).get();
 
     if (!docSnapshot.exists) {
       logger.info(
