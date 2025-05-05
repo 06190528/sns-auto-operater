@@ -1,11 +1,20 @@
 import * as admin from "firebase-admin";
 import { AbstractAccount } from "../abstractAccount";
-import { NewActress, NewActressResponse } from "./types";
+import {
+  NewActress,
+  NewActressResponse,
+  DmmApiResponse,
+  DmmActressInfo,
+  DmmAffiliateInfo,
+} from "./types";
 import axios from "axios";
 import * as cheerio from "cheerio";
 import { formatDate, parseDate, createSafeId } from "../../src/utils/helpers";
 import { TweetResult } from "../../src/types";
-import { generateWithGemini } from "../../src/utils/gemini";
+import {
+  generateWithGemini,
+  generateWithGeminiWithImagesUrls,
+} from "../../src/utils/gemini";
 
 /**
  * おすすめの新人女優を投稿するアカウント
@@ -83,11 +92,16 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
 
       for (const actress of unReplyNewActresses) {
         //コンテンツをAIを用いて生成する
-        const content = await this.generateContent(actress);
+        const dmmActressInfo = await this.fetchActressInfo(actress.name);
+        const content = await this.generateContent(actress, dmmActressInfo);
         console.log(`生成されたコンテンツ: ${content}`);
-        const tweetResult = (await this.tweetWithImageUrls(content, [
-          actress.imageUrl,
-        ])) as TweetResult;
+
+        // 両方のソースから画像URLを収集
+        const imageUrls = this.collectImageUrls(actress, dmmActressInfo);
+        const tweetResult = (await this.tweetWithImageUrls(
+          content,
+          imageUrls
+        )) as TweetResult;
 
         console.log(`tweetResult: ${JSON.stringify(tweetResult)}`);
 
@@ -556,11 +570,143 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
   }
 
   /**
+   * 画像URLを収集する関数
+   * NewActressとDmmActressInfoから画像URLを収集する
+   * @param actress 新人女優情報
+   * @param dmmActressInfo DMM API女優情報
+   * @returns 有効な画像URLの配列
+   */
+  private collectImageUrls(
+    actress: NewActress,
+    dmmActressInfo: DmmActressInfo | null
+  ): string[] {
+    const imageUrls: string[] = [];
+
+    // NewActressからの画像URLを追加
+    if (actress.imageUrl && actress.imageUrl.trim() !== "") {
+      imageUrls.push(actress.imageUrl);
+    }
+
+    // DMMActressInfoからの画像URLを追加
+    if (dmmActressInfo?.imageURL?.large) {
+      imageUrls.push(dmmActressInfo.imageURL.large);
+    }
+
+    // 重複を除去
+    const uniqueUrls = [...new Set(imageUrls)];
+
+    console.log(`収集した画像URL数: ${uniqueUrls.length}`);
+    return uniqueUrls;
+  }
+
+  /**
+   * 画像の有無に応じてプロンプトを生成する関数
+   * @param actress 新人女優情報
+   * @param dmmActressInfo DMM API女優情報
+   * @param hasImages 画像があるかどうか
+   * @returns 生成されたプロンプト
+   */
+  private buildGeminiPrompt(
+    actress: NewActress,
+    dmmActressInfo: DmmActressInfo | null,
+    hasImages: boolean
+  ): string {
+    // 発売日が今日かどうか確認
+    let isReleasedToday = false;
+    let releaseDateText = "";
+
+    if (actress.releaseDate) {
+      try {
+        const parsedReleaseDate = parseDate(actress.releaseDate);
+        if (parsedReleaseDate) {
+          const today = new Date();
+
+          isReleasedToday =
+            parsedReleaseDate.getDate() === today.getDate() &&
+            parsedReleaseDate.getMonth() === today.getMonth() &&
+            parsedReleaseDate.getFullYear() === today.getFullYear();
+
+          releaseDateText = isReleasedToday
+            ? "本日発売"
+            : `${actress.releaseDate}発売`;
+        } else {
+          releaseDateText = `${actress.releaseDate}発売`;
+        }
+      } catch (error) {
+        console.error(
+          `発売日のパースに失敗しました: ${actress.releaseDate}`,
+          error
+        );
+        releaseDateText = actress.releaseDate
+          ? `${actress.releaseDate}発売`
+          : "発売日情報あり";
+      }
+    } else {
+      releaseDateText = "発売日未定";
+    }
+
+    // 発売日についての指示文
+    const releaseDateInstruction = isReleasedToday
+      ? "- 「本日発売」「今日リリース」などと言及してください"
+      : actress.releaseDate
+      ? `- 発売日(${actress.releaseDate})について触れてください`
+      : "- 発売日については触れなくても構いません";
+
+    // DMM情報を追加
+    let dmmInfo = "";
+    if (dmmActressInfo) {
+      dmmInfo = `
+・バスト: ${dmmActressInfo.bust || "不明"}${
+        dmmActressInfo.cup ? `(${dmmActressInfo.cup}カップ)` : ""
+      }
+・ウエスト: ${dmmActressInfo.waist || "不明"}
+・ヒップ: ${dmmActressInfo.hip || "不明"}
+・身長: ${dmmActressInfo.height || "不明"}
+・生年月日: ${dmmActressInfo.birthday || "不明"}`;
+    }
+
+    // 画像有無で指示を変更
+    const imageInstruction = hasImages
+      ? "- 提供された画像から女優の特徴（髪型、表情、雰囲気など）を具体的に描写してください"
+      : "";
+
+    // Gemini用のプロンプトを構築
+    return `
+新人AV女優について以下の情報を元にして、魅力的なツイート文章（150文字以内）を作成してください。
+専門家として自分の視点からその女優を紹介するようなトーンにしてください。
+
+【女優情報】
+・名前: ${actress.name}
+・所属スタジオ: ${actress.studio}
+・作品タイトル: ${actress.workTitle || "不明"}${dmmInfo}
+
+【ツイート例】
+「注目の新人#${
+      actress.name
+    } さんデビュー作が配信開始！スレンダーボディと愛らしい笑顔が特徴的。初々しさを残しつつも、情熱的な表現力に驚きました！！。 #新人AV女優」
+
+【注意点】
+- ハッシュタグ #${actress.name} を必ず含めてください
+- 必ず150文字以内にしてください
+${releaseDateInstruction}
+${imageInstruction}
+- 専門家として自分の言葉で評価するトーンにしてください
+- 過度に露骨な表現は避けてください
+- 最後に #新人AV女優 のハッシュタグを入れてください
+- 適宜改行を入れてください
+`;
+  }
+
+  /**
    * 新人女優の情報に基づいてツイート内容を生成する
    * @param actress 新人女優情報
+   * @param dmmActressInfo DMM API女優情報
    * @returns 生成されたツイート内容
    */
-  async generateContent(actress: NewActress): Promise<string> {
+  async generateContent(
+    actress: NewActress,
+    dmmActressInfo: DmmActressInfo | null
+  ): Promise<string> {
     if (!this.geminiApiKey) {
       console.error("Gemini APIキーが設定されていません");
       return this.getDefaultContent(actress);
@@ -572,73 +718,31 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
         return this.getDefaultContent(actress);
       }
 
-      // 発売日が今日かどうか確認
-      let isReleasedToday = false;
-      let releaseDateText = "";
+      // 画像URLを収集
+      const imageUrls = this.collectImageUrls(actress, dmmActressInfo);
+      const hasImages = imageUrls.length > 0;
 
-      if (actress.releaseDate) {
-        try {
-          const parsedReleaseDate = parseDate(actress.releaseDate);
-          if (parsedReleaseDate) {
-            const today = new Date();
+      // プロンプトを生成
+      const prompt = this.buildGeminiPrompt(actress, dmmActressInfo, hasImages);
 
-            isReleasedToday =
-              parsedReleaseDate.getDate() === today.getDate() &&
-              parsedReleaseDate.getMonth() === today.getMonth() &&
-              parsedReleaseDate.getFullYear() === today.getFullYear();
+      console.log(`プロンプト生成完了 (画像${hasImages ? "あり" : "なし"})`);
 
-            releaseDateText = isReleasedToday
-              ? "本日発売"
-              : `${actress.releaseDate}発売`;
-          } else {
-            releaseDateText = `${actress.releaseDate}発売`;
-          }
-        } catch (error) {
-          console.error(
-            `発売日のパースに失敗しました: ${actress.releaseDate}`,
-            error
-          );
-          releaseDateText = actress.releaseDate
-            ? `${actress.releaseDate}発売`
-            : "発売日情報あり";
-        }
+      let content: string | null;
+
+      // 画像の有無に応じてAPI関数を使い分け
+      if (hasImages) {
+        console.log(
+          `画像ありでGemini API呼び出し (画像数: ${imageUrls.length})`
+        );
+        content = await generateWithGeminiWithImagesUrls(
+          prompt,
+          imageUrls,
+          this.geminiApiKey
+        );
       } else {
-        releaseDateText = "発売日未定";
+        console.log("画像なしでGemini API呼び出し");
+        content = await generateWithGemini(prompt, this.geminiApiKey);
       }
-
-      // 発売日についての指示文
-      const releaseDateInstruction = isReleasedToday
-        ? "- 「本日発売」「今日リリース」などと言及してください"
-        : actress.releaseDate
-        ? `- 発売日(${actress.releaseDate})について触れてください`
-        : "- 発売日については触れなくても構いません";
-
-      // Gemini用のプロンプトを構築
-      const prompt = `
-新人AV女優について以下の情報を元にして、魅力的なツイート文章（150文字以内）を作成してください。
-専門家として自分の視点からコメントするような形式にしてください。
-
-【女優情報】
-・名前: ${actress.name}
-・所属スタジオ: ${actress.studio}
-・発売日: ${actress.releaseDate || "未定"}
-・作品タイトル: ${actress.workTitle || "不明"}
-・品番: ${actress.productNumber || "不明"}
-
-【ツイート例】
-「注目の新人#女優名 さんデビュー作が配信開始！スレンダーボディと愛らしい笑顔が特徴的。初々しさを残しつつも、情熱的な表現力に驚きました。これからの活躍に期待大です！！。 #新人AV女優」
-
-【注意点】
-- ハッシュタグ #${actress.name} を必ず含めてください
-- 必ず150文字以内にしてください
-${releaseDateInstruction}
-- 専門家として自分の言葉で評価するトーンにしてください
-- 過度に露骨な表現は避けてください
-- 最後に #新人AV女優 のハッシュタグを入れてください
-`;
-
-      // Gemini APIで内容を生成
-      const content = await generateWithGemini(prompt, this.geminiApiKey);
 
       // 生成された内容がない場合はデフォルトコンテンツを返す
       if (!content) {
@@ -757,6 +861,57 @@ ${releaseDateInstruction}
     } catch (error) {
       console.error("指定した月のデータ取得中にエラーが発生しました:", error);
       return [];
+    }
+  }
+
+  async fetchActressInfo(actressName: string): Promise<DmmActressInfo | null> {
+    try {
+      // 環境変数が設定されているか確認
+      if (!this.dmmAffiliateInfo) {
+        console.error("DMM API認証情報が設定されていません");
+        throw new Error("API認証情報が不足しています");
+      }
+
+      // APIエンドポイントURL
+      const apiUrl = `https://api.dmm.com/affiliate/v3/ActressSearch`;
+
+      // パラメータ
+      const params = {
+        api_id: this.dmmAffiliateInfo.api_id,
+        affiliate_id: this.dmmAffiliateInfo.affiliate_id,
+        keyword: encodeURIComponent(actressName),
+        output: "json",
+      };
+
+      // URLパラメータの構築
+      const queryString = Object.entries(params)
+        .map(([key, value]) => `${key}=${value}`)
+        .join("&");
+
+      // API呼び出し
+      const response = await axios.get<DmmApiResponse>(
+        `${apiUrl}?${queryString}`
+      );
+
+      // レスポンスチェック
+      if (
+        response.data.result.status !== "200" ||
+        !response.data.result.actress ||
+        response.data.result.actress.length === 0
+      ) {
+        console.error("女優情報が取得できませんでした", response.data);
+        throw new Error("女優情報が見つかりませんでした");
+      }
+
+      // 最初の女優情報を取得
+      const actressInfo = response.data.result.actress[0] as DmmActressInfo;
+
+      console.log(`女優情報を取得しました: ${JSON.stringify(actressInfo)}`);
+      return actressInfo;
+    } catch (error) {
+      console.error("DMM APIでの女優情報取得中にエラーが発生しました:", error);
+      // エラー時はダミーデータを返す
+      return null;
     }
   }
 }

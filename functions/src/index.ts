@@ -20,6 +20,9 @@ import { createSafeId } from "./utils/helpers";
 import { postCommonByEmail, postOnScheduleOrigin } from "./common";
 import { getFirestore, getAdmin } from "./utils/firebase";
 
+// Firebase Adminを初期化
+admin.initializeApp();
+
 /**
  * アカウント一覧を取得するエンドポイント
  */

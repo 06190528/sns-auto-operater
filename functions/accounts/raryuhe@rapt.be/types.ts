@@ -11,7 +11,59 @@ export interface NewActress {
   imageUrl: string;
 }
 
+export interface DmmAffiliateInfo {
+  affiliate_id: string;
+  api_id: string;
+}
+
 /**
  * 新人女優情報のレスポンス配列
  */
 export type NewActressResponse = NewActress[];
+
+/**
+ * DMM API の女優情報のレスポンス型定義
+ */
+export interface DmmActressInfo {
+  id: string;
+  name: string;
+  ruby: string;
+  bust: string;
+  cup?: string;
+  waist: string;
+  hip: string;
+  height: string | null;
+  birthday: string | null;
+  blood_type: string | null;
+  hobby: string | null;
+  prefectures: string | null;
+  imageURL?: {
+    small: string;
+    large: string;
+  };
+  listURL: {
+    digital: string;
+    monthly: string;
+    ppm: string;
+    mono: string;
+    rental: string;
+  };
+}
+
+/**
+ * DMM API のレスポンス型定義
+ */
+export interface DmmApiResponse {
+  request: {
+    parameters: {
+      [key: string]: string;
+    };
+  };
+  result: {
+    status: string;
+    result_count: number;
+    total_count: string;
+    first_position: number;
+    actress: DmmActressInfo[];
+  };
+}

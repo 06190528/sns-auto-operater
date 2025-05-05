@@ -6,7 +6,7 @@ import axios from "axios";
 import * as crypto from "crypto";
 import * as querystring from "querystring";
 import { TwitterApi } from "twitter-api-v2";
-
+import { DmmAffiliateInfo } from "./raryuhe@rapt.be/types";
 /**
  * 抽象アカウントクラス
  * 全ての自動投稿アカウントの基底クラスとなる
@@ -17,6 +17,7 @@ export abstract class AbstractAccount {
    */
   protected accountInfo: TwitterAccountAllInfo | null = null;
   protected geminiApiKey: string | null = null;
+  protected dmmAffiliateInfo?: DmmAffiliateInfo | null = null;
 
   /**
    * アカウントのメールアドレス
@@ -38,7 +39,10 @@ export abstract class AbstractAccount {
   async initialize(): Promise<boolean> {
     try {
       this.accountInfo = await TwitterAccountAllInfo.init(this.email);
-      this.geminiApiKey = await this.getGeminiApiKey();
+      const { geminiApiKey, dmmAffiliateInfo } =
+        await this.getGeminiApiKeyAndDmmAffiliateInfo();
+      this.geminiApiKey = geminiApiKey;
+      this.dmmAffiliateInfo = dmmAffiliateInfo;
       return !!this.accountInfo;
     } catch (error) {
       console.error(
@@ -49,20 +53,26 @@ export abstract class AbstractAccount {
     }
   }
 
-  private async getGeminiApiKey(): Promise<string | null> {
+  private async getGeminiApiKeyAndDmmAffiliateInfo(): Promise<{
+    geminiApiKey: string | null;
+    dmmAffiliateInfo: DmmAffiliateInfo | null;
+  }> {
     const safeId = createSafeId(this.email);
     const docRef = admin.firestore().collection("secrets").doc(safeId);
     const doc = await docRef.get();
 
     if (!doc.exists) {
       console.log(`ドキュメントが存在しません: ${safeId}`);
-      return null;
+      return { geminiApiKey: null, dmmAffiliateInfo: null };
     }
 
     const data = doc.data();
 
     const geminiApiKey = data?.gemini?.api_key || null;
-    return geminiApiKey;
+    const affiliate_id = data?.dmm?.affiliate_id || null;
+    const api_id = data?.dmm?.api_id || null;
+    const dmmAffiliateInfo = { affiliate_id, api_id };
+    return { geminiApiKey, dmmAffiliateInfo };
   }
 
   /**

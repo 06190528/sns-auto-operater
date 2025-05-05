@@ -107,7 +107,7 @@ async function testTwitterAccountAllInfo(email: string) {
 /**
  * RecommendedNewActressesAccountのpost関数をテストする関数
  */
-async function testRecommendedNewActressesPost() {
+async function test() {
   console.log("\n=== RecommendedNewActressesAccount post関数テスト ===");
 
   try {
@@ -119,7 +119,9 @@ async function testRecommendedNewActressesPost() {
 
     // post関数を実行（引数なし - 内部で新人女優情報を取得して処理）
     console.log("post関数を実行します...");
+    // const result = await account.fetchActressInfo("南沢海香");
     const result = await account.post();
+    console.log(result);
     console.log(`投稿結果: ${result ? "成功" : "失敗"}`);
   } catch (error) {
     console.error("post関数テスト中にエラーが発生しました:", error);
@@ -132,7 +134,7 @@ const email = process.argv[2] || "raryuhe@rapt.be";
 // テスト実行
 (async () => {
   try {
-    await testRecommendedNewActressesPost();
+    await test();
   } catch (error) {
     console.error("テスト実行中にエラーが発生しました:", error);
   }
