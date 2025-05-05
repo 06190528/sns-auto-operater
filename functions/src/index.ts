@@ -17,7 +17,7 @@ import {
   TwitterAccountAllInfo,
 } from "./types";
 import { createSafeId } from "./utils/helpers";
-import { postCommonByEmail } from "./common";
+import { postCommonByEmail, postOnScheduleOrigin } from "./common";
 
 // Firebaseを初期化
 admin.initializeApp();
@@ -438,6 +438,57 @@ export const postByEmail = onRequest({ cors: true }, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "post処理中にエラーが発生しました",
+      error: error instanceof Error ? error.message : "不明なエラー",
+    } as ApiResponse);
+  }
+});
+
+/**
+ * スケジュールに基づいて投稿処理を実行するエンドポイント
+ */
+export const postOnSchedule = onRequest({ cors: true }, async (req, res) => {
+  try {
+    // リクエストメソッドの確認
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.status(405).json({
+        success: false,
+        message:
+          "メソッドが許可されていません。GET/POSTリクエストを使用してください。",
+      } as ApiResponse);
+      return;
+    }
+
+    logger.info("スケジュールに基づく投稿処理を開始します", {
+      structuredData: true,
+    });
+
+    // postOnScheduleOrigin関数を呼び出し
+    const result = await postOnScheduleOrigin();
+
+    if (result) {
+      logger.info("スケジュールに基づく投稿処理が完了しました");
+      res.status(200).json({
+        success: true,
+        message: "スケジュールに基づく投稿処理が正常に完了しました",
+      } as ApiResponse);
+    } else {
+      logger.info(
+        "スケジュールに基づく投稿処理は実行されませんでした（対象なし）"
+      );
+      res.status(200).json({
+        success: true,
+        message:
+          "スケジュールに基づく投稿処理は実行されませんでした（対象なし）",
+      } as ApiResponse);
+    }
+  } catch (error) {
+    // エラーログの出力
+    logger.error("スケジュールに基づく投稿処理中にエラーが発生しました", error);
+
+    // エラーレスポンスを返す
+    res.status(500).json({
+      success: false,
+      message: "スケジュールに基づく投稿処理中にエラーが発生しました",
       error: error instanceof Error ? error.message : "不明なエラー",
     } as ApiResponse);
   }
