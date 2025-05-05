@@ -4,6 +4,7 @@ import { RecommendedNewActressesAccount } from "../accounts/raryuhe@rapt.be";
 import { saveGeminiSecret } from "./saveSecrets";
 import { generateWithGemini } from "./utils/gemini";
 import { initializeFirebaseAdmin } from "./utils/firebase";
+import { postOnScheduleOrigin } from "./common";
 
 // Firebaseの初期化
 initializeFirebaseAdmin();
@@ -120,7 +121,8 @@ async function test() {
     // post関数を実行（引数なし - 内部で新人女優情報を取得して処理）
     console.log("post関数を実行します...");
     // const result = await account.fetchActressInfo("南沢海香");
-    const result = await account.post();
+    // const result = await account.post();
+    const result = await postOnScheduleOrigin();
     console.log(result);
     console.log(`投稿結果: ${result ? "成功" : "失敗"}`);
   } catch (error) {

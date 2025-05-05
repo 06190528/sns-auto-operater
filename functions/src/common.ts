@@ -48,10 +48,14 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
       "[postOnScheduleOrigin] スケジュールに基づく投稿処理を開始します"
     );
 
-    // 現在の時刻を取得
+    // 現在の時刻を取得（日本時間で設定）
     const now = new Date();
-    const ago = new Date(now);
-    ago.setMinutes(now.getMinutes() - 30);
+    // JSTに変換（UTCに9時間を加算）
+    const jstOffset = 9 * 60; // 9時間をminutes単位で
+    const jstNow = new Date(now.getTime() + jstOffset * 60000);
+
+    const ago = new Date(jstNow);
+    ago.setMinutes(jstNow.getMinutes() - 30);
     const agoHour = ago.getHours();
     const agoMinute = ago.getMinutes();
 
@@ -62,8 +66,8 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
     console.log(`[postOnScheduleOrigin] 30分前の時刻: ${agoTimeString}`);
 
     // 30分後の時刻を計算
-    const thirtyMinutesLater = new Date(now);
-    thirtyMinutesLater.setMinutes(now.getMinutes() + 30);
+    const thirtyMinutesLater = new Date(jstNow);
+    thirtyMinutesLater.setMinutes(jstNow.getMinutes() + 30);
     const laterHour = thirtyMinutesLater.getHours();
     const laterMinute = thirtyMinutesLater.getMinutes();
 
@@ -73,6 +77,10 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
       .padStart(2, "0")}:${laterMinute.toString().padStart(2, "0")}`;
     console.log(
       `[postOnScheduleOrigin] 30分後の時刻: ${thirtyMinutesLaterTimeString}`
+    );
+    console.log(`[postOnScheduleOrigin] 現在のUTC時刻: ${now.toISOString()}`);
+    console.log(
+      `[postOnScheduleOrigin] 変換後のJST時刻: ${jstNow.toISOString()}`
     );
 
     // Firestoreからスケジュール情報を取得
@@ -131,6 +139,11 @@ export async function postOnScheduleOrigin(): Promise<boolean> {
       // 現在時刻から1時間以内のスケジュールがあるか確認
       const shouldExecute = postSchedules.some((schedule) => {
         // 時間の比較（"HH:MM"形式を想定）
+        console.log(`[postOnScheduleOrigin] agoTimeString: ${agoTimeString}`);
+        console.log(
+          `[postOnScheduleOrigin] thirtyMinutesLaterTimeString: ${thirtyMinutesLaterTimeString}`
+        );
+        console.log(`[postOnScheduleOrigin] schedule: ${schedule}`);
         if (
           agoTimeString <= schedule &&
           schedule <= thirtyMinutesLaterTimeString
