@@ -1,0 +1,49 @@
+name: Hourly Trigger for Firebase Function
+
+on:
+  schedule:
+    # Run every hour at the 0th minute
+    - cron: "0 * * * *"
+  # 手動実行の設定（より詳細な設定）
+  workflow_dispatch:
+    inputs:
+      force_run:
+        description: "強制実行フラグ（特別なパラメータを送信する場合は true）"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      message:
+        description: "実行時メッセージ（任意）"
+        required: false
+        default: "手動実行"
+        type: string
+
+jobs:
+  trigger-function:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Trigger Schedule Functions
+        run: |
+          # 手動実行時のカスタムパラメータを設定
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ github.event.inputs.force_run }}" == "true" ]]; then
+            # force_run が true の場合、特別なパラメータを送信
+            echo '{"force": true, "message": "${{ github.event.inputs.message }}"}' > payload.json
+            curl -X POST "https://us-central1-sns-auto-operater.cloudfunctions.net/postOnSchedule" \
+              -H "Content-Type: application/json" \
+              -d @payload.json
+          else
+            # 通常実行
+            curl -X POST "https://us-central1-sns-auto-operater.cloudfunctions.net/postOnSchedule" \
+              -H "Content-Type: application/json" \
+              -d '{}'
+          fi
+        timeout-minutes: 5
+
+      - name: Log trigger status
+        run: echo "Firebase Function triggering completed at $(date) - Event ${{ github.event_name }}"

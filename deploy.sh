@@ -38,30 +38,11 @@ else
   echo "✓ 完了"
 fi
 
-# リモート一覧を取得
-echo -e "${GREEN}3. リモートリポジトリ一覧:${NC}"
-git remote -v
+# デフォルト値の設定
+REMOTE_NAME="sns-auto-operater"
+BRANCH_NAME="master"
 
-# プッシュ先のリモートを選択
-echo -e "${GREEN}4. プッシュ先のリモート名を入力してください（例: sns-auto-operater）:${NC}"
-read -p "> " REMOTE_NAME
-
-if [[ -z "$REMOTE_NAME" ]]; then
-  REMOTE_NAME="sns-auto-operater"
-  echo -e "リモート名が空のため、デフォルト値を使用: ${YELLOW}${REMOTE_NAME}${NC}"
-fi
-
-# ブランチ名を確認
-echo -e "${GREEN}5. プッシュするブランチ名を入力してください（デフォルト: ${CURRENT_BRANCH}）:${NC}"
-read -p "> " BRANCH_NAME
-
-if [[ -z "$BRANCH_NAME" ]]; then
-  BRANCH_NAME=$CURRENT_BRANCH
-  echo -e "ブランチ名が空のため、現在のブランチを使用: ${YELLOW}${BRANCH_NAME}${NC}"
-fi
-
-# GitHubにプッシュ
-echo -e "${GREEN}6. ${REMOTE_NAME}の${BRANCH_NAME}ブランチにプッシュしています...${NC}"
+echo -e "${GREEN}3. ${REMOTE_NAME}の${BRANCH_NAME}ブランチにプッシュしています...${NC}"
 git push $REMOTE_NAME $BRANCH_NAME
 
 if [ $? -eq 0 ]; then

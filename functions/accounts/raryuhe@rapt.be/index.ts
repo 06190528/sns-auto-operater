@@ -582,14 +582,13 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
   ): string[] {
     const imageUrls: string[] = [];
 
-    // NewActressからの画像URLを追加
-    if (actress.imageUrl && actress.imageUrl.trim() !== "") {
-      imageUrls.push(actress.imageUrl);
-    }
-
     // DMMActressInfoからの画像URLを追加
     if (dmmActressInfo?.imageURL?.large) {
       imageUrls.push(dmmActressInfo.imageURL.large);
+    }
+    // NewActressからの画像URLを追加
+    if (actress.imageUrl && actress.imageUrl.trim() !== "") {
+      imageUrls.push(actress.imageUrl);
     }
 
     // 重複を除去
