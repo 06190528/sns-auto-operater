@@ -16,6 +16,12 @@ export interface DmmAffiliateInfo {
   api_id: string;
 }
 
+export interface RakutenAffiliateInfo {
+  affiliate_id: string;
+  application_id: string;
+  application_secret: string;
+}
+
 /**
  * 新人女優情報のレスポンス配列
  */

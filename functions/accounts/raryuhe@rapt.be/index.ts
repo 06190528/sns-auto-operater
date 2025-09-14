@@ -153,7 +153,7 @@ export class RecommendedNewActressesAccount extends AbstractAccount {
       // 現在の年月を取得
       const now = new Date();
       const year = now.getFullYear();
-      const month = now.getMonth() + 1; // JavaScript の月は 0 から始まるため +1
+      const month = now.getMonth(); // JavaScript の月は 0 から始まるため +1
 
       // 2桁の月表記を作成（例: 5 → 05）
       const paddedMonth = String(month).padStart(2, "0");
@@ -697,6 +697,7 @@ ${imageInstruction}
   }
 
   /**
+   *
    * 新人女優の情報に基づいてツイート内容を生成する
    * @param actress 新人女優情報
    * @param dmmActressInfo DMM API女優情報

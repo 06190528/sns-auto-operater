@@ -6,7 +6,10 @@ import axios from "axios";
 import * as crypto from "crypto";
 import * as querystring from "querystring";
 import { TwitterApi } from "twitter-api-v2";
-import { DmmAffiliateInfo } from "./raryuhe@rapt.be/types";
+import {
+  DmmAffiliateInfo,
+  RakutenAffiliateInfo,
+} from "./raryuhe@rapt.be/types";
 /**
  * 抽象アカウントクラス
  * 全ての自動投稿アカウントの基底クラスとなる
@@ -18,6 +21,7 @@ export abstract class AbstractAccount {
   protected accountInfo: TwitterAccountAllInfo | null = null;
   protected geminiApiKey: string | null = null;
   protected dmmAffiliateInfo?: DmmAffiliateInfo | null = null;
+  protected rakutenAffiliateInfo?: RakutenAffiliateInfo | null = null;
 
   /**
    * アカウントのメールアドレス
@@ -39,10 +43,8 @@ export abstract class AbstractAccount {
   async initialize(): Promise<boolean> {
     try {
       this.accountInfo = await TwitterAccountAllInfo.init(this.email);
-      const { geminiApiKey, dmmAffiliateInfo } =
-        await this.getGeminiApiKeyAndDmmAffiliateInfo();
-      this.geminiApiKey = geminiApiKey;
-      this.dmmAffiliateInfo = dmmAffiliateInfo;
+      await this.setGeminiApiKeyAndAffiliateInfos();
+
       return !!this.accountInfo;
     } catch (error) {
       console.error(
@@ -53,17 +55,16 @@ export abstract class AbstractAccount {
     }
   }
 
-  private async getGeminiApiKeyAndDmmAffiliateInfo(): Promise<{
-    geminiApiKey: string | null;
-    dmmAffiliateInfo: DmmAffiliateInfo | null;
-  }> {
+  private async setGeminiApiKeyAndAffiliateInfos(): Promise<void> {
     const safeId = createSafeId(this.email);
     const docRef = admin.firestore().collection("secrets").doc(safeId);
     const doc = await docRef.get();
 
     if (!doc.exists) {
       console.log(`ドキュメントが存在しません: ${safeId}`);
-      return { geminiApiKey: null, dmmAffiliateInfo: null };
+      this.geminiApiKey = null;
+      this.dmmAffiliateInfo = null;
+      this.rakutenAffiliateInfo = null;
     }
 
     const data = doc.data();
@@ -72,7 +73,15 @@ export abstract class AbstractAccount {
     const affiliate_id = data?.dmm?.affiliate_id || null;
     const api_id = data?.dmm?.api_id || null;
     const dmmAffiliateInfo = { affiliate_id, api_id };
-    return { geminiApiKey, dmmAffiliateInfo };
+    const rakutenAffiliateInfo = {
+      affiliate_id: data?.rakuten?.affiliate_id || null,
+      application_id: data?.rakuten?.application_id || null,
+      application_secret: data?.rakuten?.application_secret || null,
+    };
+
+    this.geminiApiKey = geminiApiKey;
+    this.dmmAffiliateInfo = dmmAffiliateInfo;
+    this.rakutenAffiliateInfo = rakutenAffiliateInfo;
   }
 
   /**

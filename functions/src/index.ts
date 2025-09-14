@@ -7,7 +7,7 @@
  * See a full list of supported triggers at https://firebase.google.com/docs/functions
  */
 
-import { onRequest } from "firebase-functions/v2/https";
+import { onRequest, onCall } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import {
@@ -489,5 +489,43 @@ export const postOnSchedule = onRequest({ cors: true }, async (req, res) => {
       message: "スケジュールに基づく投稿処理中にエラーが発生しました",
       error: error instanceof Error ? error.message : "不明なエラー",
     } as ApiResponse);
+  }
+});
+
+/**
+ * 新規TwitterアカウントをFirestoreに保存するonCall関数
+ */
+export const createTwitterAccount = onCall(async (request) => {
+  const { email, password, name } = request.data;
+
+  if (!email || !password || !name) {
+    return { success: false, message: "email, password, nameは必須です" };
+  }
+
+  const now = admin.firestore.Timestamp.now();
+  const accountId = createSafeId(email);
+
+  try {
+    await admin
+      .firestore()
+      .collection("email_accounts")
+      .doc(accountId)
+      .set({
+        x: {
+          email,
+          password,
+          name,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+
+    return { success: true, message: "アカウントを作成しました" };
+  } catch (error) {
+    return {
+      success: false,
+      message: "保存中にエラー",
+      error: error instanceof Error ? error.message : error,
+    };
   }
 });
