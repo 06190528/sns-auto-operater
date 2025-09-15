@@ -15,7 +15,7 @@ function App() {
     try {
       const fetchAllAccountsOnCall = httpsCallable(
         functions,
-        "fetchAllAccountsOnCall"
+        "fetchAllAccounts"
       );
       const result: any = await fetchAllAccountsOnCall({ limit: 100 });
       if (result.data.success && Array.isArray(result.data.data)) {
@@ -51,7 +51,7 @@ function App() {
 
   return (
     <div style={{ maxWidth: 400, margin: "2rem auto" }}>
-      <h2>Twitterアカウント追加</h2>
+      <h2>Twitterアカウント追加　変更したよ</h2>
       <form onSubmit={handleSubmit}>
         <input
           type="email"
