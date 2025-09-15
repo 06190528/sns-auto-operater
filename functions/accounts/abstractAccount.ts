@@ -1,15 +1,15 @@
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions";
 import { createSafeId, formatDate } from "../src/utils/helpers";
-import { TwitterAccountAllInfo, TweetResult } from "../src/types";
+import {
+  EmailAccountAllInfoModel,
+  EmailAccountAllInfoType,
+  TweetResult,
+} from "../src/types";
 import axios from "axios";
 import * as crypto from "crypto";
 import * as querystring from "querystring";
 import { TwitterApi } from "twitter-api-v2";
-import {
-  DmmAffiliateInfo,
-  RakutenAffiliateInfo,
-} from "./raryuhe@rapt.be/types";
 /**
  * 抽象アカウントクラス
  * 全ての自動投稿アカウントの基底クラスとなる
@@ -18,10 +18,7 @@ export abstract class AbstractAccount {
   /**
    * アカウント情報
    */
-  protected accountInfo: TwitterAccountAllInfo | null = null;
-  protected geminiApiKey: string | null = null;
-  protected dmmAffiliateInfo?: DmmAffiliateInfo | null = null;
-  protected rakutenAffiliateInfo?: RakutenAffiliateInfo | null = null;
+  protected emailAccountInfo: EmailAccountAllInfoModel | null = null;
 
   /**
    * アカウントのメールアドレス
@@ -40,12 +37,13 @@ export abstract class AbstractAccount {
    * アカウント情報を初期化する
    * @returns 初期化が成功したかどうか
    */
-  async initialize(): Promise<boolean> {
+  async initialize(
+    emailAccountInfo: EmailAccountAllInfoModel
+  ): Promise<boolean> {
     try {
-      this.accountInfo = await TwitterAccountAllInfo.init(this.email);
-      await this.setGeminiApiKeyAndAffiliateInfos();
+      this.emailAccountInfo = emailAccountInfo;
 
-      return !!this.accountInfo;
+      return !!this.emailAccountInfo;
     } catch (error) {
       console.error(
         `アカウント ${this.email} の初期化中にエラーが発生しました:`,
@@ -53,35 +51,6 @@ export abstract class AbstractAccount {
       );
       return false;
     }
-  }
-
-  private async setGeminiApiKeyAndAffiliateInfos(): Promise<void> {
-    const safeId = createSafeId(this.email);
-    const docRef = admin.firestore().collection("secrets").doc(safeId);
-    const doc = await docRef.get();
-
-    if (!doc.exists) {
-      console.log(`ドキュメントが存在しません: ${safeId}`);
-      this.geminiApiKey = null;
-      this.dmmAffiliateInfo = null;
-      this.rakutenAffiliateInfo = null;
-    }
-
-    const data = doc.data();
-
-    const geminiApiKey = data?.gemini?.api_key || null;
-    const affiliate_id = data?.dmm?.affiliate_id || null;
-    const api_id = data?.dmm?.api_id || null;
-    const dmmAffiliateInfo = { affiliate_id, api_id };
-    const rakutenAffiliateInfo = {
-      affiliate_id: data?.rakuten?.affiliate_id || null,
-      application_id: data?.rakuten?.application_id || null,
-      application_secret: data?.rakuten?.application_secret || null,
-    };
-
-    this.geminiApiKey = geminiApiKey;
-    this.dmmAffiliateInfo = dmmAffiliateInfo;
-    this.rakutenAffiliateInfo = rakutenAffiliateInfo;
   }
 
   /**
@@ -131,8 +100,8 @@ export abstract class AbstractAccount {
    * アカウント情報を取得する
    * @returns アカウント情報
    */
-  getAccountInfo(): TwitterAccountAllInfo | null {
-    return this.accountInfo;
+  getAccountInfo(): EmailAccountAllInfoModel | null {
+    return this.emailAccountInfo;
   }
 
   /**
@@ -145,14 +114,23 @@ export abstract class AbstractAccount {
     content: string,
     imageUrls: string[]
   ): Promise<TweetResult> {
-    if (!this.accountInfo?.twitterApi) {
+    const twitterAccountGeneralInfo =
+      this.emailAccountInfo?.accountAllInfo?.emailAccountInfo
+        ?.xAccountGeneralInfo;
+    if (!twitterAccountGeneralInfo) {
       console.error("Twitterアカウント情報が初期化されていません");
       return { success: false, tweetId: "" };
     }
 
+    const twitterApi =
+      this.emailAccountInfo?.accountAllInfo?.secretInfo?.twitter;
+    if (!twitterApi) {
+      console.error("Twitter API情報が初期化されていません");
+      return { success: false, tweetId: "" };
+    }
     try {
       const { x_api_key, x_api_key_secret, access_token, access_token_secret } =
-        this.accountInfo.twitterApi;
+        twitterApi;
 
       // TwitterApiクライアントの初期化
       const client = new TwitterApi({

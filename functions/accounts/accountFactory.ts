@@ -1,5 +1,5 @@
 import { AbstractAccount } from "./abstractAccount";
-import { RecommendedNewActressesAccount } from "./raryuhe@rapt.be";
+// import { RecommendedNewActressesAccount } from "./raryuhe@rapt.be";
 
 /**
  * メールアドレスに基づいて適切なアカウントクラスのインスタンスを生成するファクトリークラス
@@ -16,8 +16,8 @@ export class AccountFactory {
 
     // メールアドレスに応じて適切なアカウントクラスのインスタンスを生成
     switch (normalizedEmail) {
-      case "raryuhe@rapt.be":
-        return new RecommendedNewActressesAccount();
+      // case "raryuhe@rapt.be":
+      //   return new RecommendedNewActressesAccount();
 
       // 他のアカウントクラスはここに追加していく
       // case "example@example.com":
