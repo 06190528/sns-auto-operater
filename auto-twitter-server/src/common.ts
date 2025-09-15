@@ -8,10 +8,9 @@
 export function createSafeId(email: string): string {
   if (!email) return "";
 
-  // Base64エンコーディングを使用して一意性を保つ
-  // URLセーフなBase64（+を-に、/を_に置換）
-  const base64 = Buffer.from(email)
-    .toString("base64")
+  // Base64エンコーディング（ブラウザ環境）
+  // Unicode を正しく扱うため encodeURIComponent → unescape → btoa
+  const base64 = btoa(unescape(encodeURIComponent(email)))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, ""); // パディングの=を削除

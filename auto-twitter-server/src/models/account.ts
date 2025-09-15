@@ -1,6 +1,14 @@
-import * as admin from "firebase-admin";
 import { createSafeId } from "../common";
 import type { EmailAccountAllInfoType } from "../../../functions/src/types";
+import { db, functions, httpsCallable } from "../firebase";
+import {
+  doc,
+  setDoc,
+  updateDoc,
+  deleteField,
+  serverTimestamp,
+  writeBatch,
+} from "firebase/firestore";
 
 /**
  * EmailAccountAllInfo クラス
@@ -41,10 +49,13 @@ export class EmailAccountAllInfoModel {
     }
 
     const safeId = createSafeId(email);
-    const db = admin.firestore();
-    const batch = db.batch();
-    const now = admin.firestore.FieldValue.serverTimestamp();
-    const del = admin.firestore.FieldValue.delete();
+
+    const batch = writeBatch(db);
+    const now = serverTimestamp();
+    const del = deleteField();
+
+    console.log("now", now);
+    console.log("del", del);
 
     const hasChanged = (a: any, b: any) => {
       if (a === b) return false;
@@ -62,7 +73,7 @@ export class EmailAccountAllInfoModel {
     };
 
     // 1) email_accounts
-    const emailAccountsRef = db.collection("email_accounts").doc(safeId);
+    const emailAccountsRef = doc(db, "email_accounts", safeId);
     const prevX = prev?.emailAccountInfo?.xAccountGeneralInfo || null;
     const nextX = next?.emailAccountInfo?.xAccountGeneralInfo || null;
     const emailAccountsUpdate: Record<string, any> = {};
@@ -90,7 +101,7 @@ export class EmailAccountAllInfoModel {
     }
 
     // 2) onSchedule
-    const onScheduleRef = db.collection("onSchedule").doc(safeId);
+    const onScheduleRef = doc(db, "onSchedule", safeId);
     const prevSch = prev?.onSchedule?.postScheduler ?? null;
     const nextSch = next?.onSchedule?.postScheduler ?? null;
     const onScheduleUpdate: Record<string, any> = {};
@@ -111,7 +122,7 @@ export class EmailAccountAllInfoModel {
     }
 
     // 3) secrets
-    const secretsRef = db.collection("secrets").doc(safeId);
+    const secretsRef = doc(db, "secrets", safeId);
     const prevS = prev?.secretInfo;
     const nextS = next?.secretInfo;
     const secretsUpdate: Record<string, any> = {};
