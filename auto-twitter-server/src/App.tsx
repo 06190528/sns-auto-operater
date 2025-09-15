@@ -133,7 +133,7 @@ function App() {
       <div>{message}</div>
       <h3>現在登録済みアカウント一覧</h3>
       <div style={{ display: "grid", gap: "12px" }}>
-        {accounts.map((m, idx) => {
+        {accounts.map((_, idx) => {
           const info = editableAccounts[idx];
           const gen = info?.emailAccountInfo?.xAccountGeneralInfo || null;
           const sched = info?.onSchedule || null;

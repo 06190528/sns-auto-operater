@@ -1,10 +1,8 @@
 import { createSafeId } from "../common";
 import type { EmailAccountAllInfoType } from "../../../functions/src/types";
-import { db, functions, httpsCallable } from "../firebase";
+import { db } from "../firebase";
 import {
   doc,
-  setDoc,
-  updateDoc,
   deleteField,
   serverTimestamp,
   writeBatch,
