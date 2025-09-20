@@ -245,9 +245,11 @@ export class EmailAccountAllInfoModel {
       );
 
       instance.accountAllInfo.secretInfo = {
-        gemini: {
-          api_key: secretData?.gemini.api_key || "",
-        },
+        gemini: secretData?.gemini
+          ? {
+              api_key: secretData?.gemini?.api_key || "",
+            }
+          : null,
         dmm: secretData?.dmm
           ? {
               affiliate_id: secretData?.dmm.affiliate_id || "",
@@ -261,15 +263,17 @@ export class EmailAccountAllInfoModel {
               application_secret: secretData?.rakuten.application_secret || "",
             }
           : null,
-        twitter: {
-          x_client_id: secretData?.x.x_client_id || "",
-          x_client_secret: secretData?.x.x_client_secret || "",
-          x_api_key: secretData?.x.x_api_key || "",
-          x_api_key_secret: secretData?.x.x_api_key_secret || "",
-          access_token: secretData?.x.access_token || undefined,
-          access_token_secret: secretData?.x.access_token_secret || undefined,
-          expires_at: secretData?.x.expires_at || null,
-        },
+        twitter: secretData?.x
+          ? {
+              x_client_id: secretData?.x?.x_client_id || "",
+              x_client_secret: secretData?.x?.x_client_secret || "",
+              x_api_key: secretData?.x?.x_api_key || "",
+              x_api_key_secret: secretData?.x?.x_api_key_secret || "",
+              access_token: secretData?.x?.access_token || "",
+              access_token_secret: secretData?.x?.access_token_secret || "",
+              expires_at: secretData?.x?.expires_at || null,
+            }
+          : null,
       };
       console.log(
         "instance.accountAllInfo.secretInfo",

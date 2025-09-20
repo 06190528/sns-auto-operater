@@ -55,11 +55,16 @@ export const fetchAllAccounts = onCall(async (req) => {
 
     querySnapshot.forEach((doc) => {
       const data = doc.data();
+      console.log("");
+      console.log("data", data);
       const email = data?.x?.email as string | undefined;
+      console.log("email", email);
       if (!email) return;
+      console.log("");
 
       tasks.push(
         EmailAccountAllInfoModel.init(email).then((model) => {
+          console.log(email, "model", model);
           if (model?.accountAllInfo) {
             accounts.push(model.accountAllInfo);
           }
