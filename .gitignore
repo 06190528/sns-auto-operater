@@ -35,3 +35,6 @@ logs
 # Build files
 dist/
 build/ 
+
+# Ignore all account-specific data folders
+functions/accounts/*/
