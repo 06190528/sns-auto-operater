@@ -1,129 +1,108 @@
-//onRequest のリプライ関数を呼ぶ
-これを実装する
+# Cloud-Native Browser Automation Engine
 
-# Puppeteer Twitter Bot
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black)
+![Puppeteer](https://img.shields.io/badge/Puppeteer-40B5A4?logo=puppeteer&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=github-actions&logoColor=white)
 
-A Twitter bot using Puppeteer for automation and Firebase for data storage. This bot can manage multiple Twitter accounts, handle login information securely, and track follow/unfollow actions.
+## 概要 (Overview)
 
-## Features
+本プロジェクトは、**クラウド上で安全かつ安定的にヘッドレスブラウザを稼働させる**ための技術的課題を探究する、学習目的のアプリケーションです。
 
-- Manage multiple Twitter accounts
-- Secure storage of login credentials and cookies in Firestore
-- Automated following and unfollowing of users
-- Tracking of follow/unfollow history
-- Designed for deployment on Railway cloud service
+Puppeteer を Firebase Functions 上で実行し、動的なウェブサイトに対するインタラクションを自動化します。単に自動操作を完遂させるだけでなく、ゼロコストでの運用、型安全なコード設計、そして将来的なセキュリティ拡張性を見据えたアーキテクチャの構築に挑戦しました。
 
-## Setup
+---
 
-1. Install dependencies:
+## 💡 コンセプト・背景 (Concept & Background)
 
-```bash
-npm install
-```
+当初の構想では、ヘッドフルモード（GUI 表示あり）のブラウザをクラウド VM 上で実行し、操作状況をリアルタイムに監視できる環境の構築を目指していました。しかし、これには仮想ディスプレイ（Xvfb）の設定やリソース管理の複雑さ、常時稼働に伴うコストといった技術的ハードルが存在します。
 
-2. Copy `.env.example` to `.env` and fill in your credentials:
+そこで、まずは**コストと運用効率に優れたサーバーレスアーキテクチャ**での安定稼働を第一目標に設定しました。
 
-```bash
-cp .env.example .env
-```
+本プロジェクトでは、Firebase の無料枠を最大限に活用したサーバーレスアーキテクチャを設計・実装することで、**セッション管理、エラーハンドリング、コスト管理**といったクラウドネイティブな開発における実践的なスキルを習得することを目的としています。
 
-3. Configure your Firebase credentials and Twitter credentials in the `.env` file.
+---
 
-## Project Structure
+## 🛠️ 技術スタック (Tech Stack)
 
-```
-puppeteer-twitter-bot/
-  ├── .env.example        // Environment variables template
-  ├── package.json
-  ├── firebase/
-  │     └── firestoreClient.js   // Firestore read/write module
-  ├── scripts/
-  │     ├── saveCookies.js        // Login and save cookies to Firestore
-  │     ├── loginWithCookies.js   // Login using cookies from Firestore
-  │     └── followManager.js      // Manage following/unfollowing actions
-  └── README.md
-```
+| カテゴリ            | 技術                                                                                                              | 目的・選定理由                                                                    |
+| :------------------ | :---------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
+| **言語**            | <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" height="20"/>           | 型定義によるコードの堅牢性・保守性の向上のため。                                  |
+| **ブラウザ自動化**  | <img src="https://img.shields.io/badge/Puppeteer-40B5A4?logo=puppeteer&logoColor=white" height="20"/>             | ヘッドレス Chrome を Node.js から制御するためのデファクトスタンダード。           |
+| **クラウド**        | <img src="https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black" height="20"/>               | Functions, Firestore などサーバーレス開発に必要な機能が揃い、無料枠が豊富なため。 |
+| **データベース**    | <img src="https://img.shields.io/badge/Firestore-FFCA28?logo=firebase&logoColor=black" height="20"/>              | 複数アカウントの情報を柔軟に管理できる NoSQL データベースとして採用。             |
+| **CI/CD・定期実行** | <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=github-actions&logoColor=white" height="20"/> | 定期実行(Cron)のトリガーとして活用し、インフラコストをゼロに抑えるため。          |
 
-## Scripts
+---
 
-- `saveCookies.js`: Logs into Twitter and saves cookies to Firestore
-- `loginWithCookies.js`: Retrieves cookies from Firestore and logs into Twitter
-- `followManager.js`: Manages following and unfollowing users
+## 🏛️ アーキテクチャ (Architecture)
 
-## Firestore Data Structure
+本システムは、責務に応じて 3 つの主要コンポーネントに分割されています。これにより、コードの見通しが良くなり、各機能の独立性が高まっています。
 
-### Collection: accounts
+- **管理サーバー (Server):**
+  - アカウント情報の CRUD 操作や、自動化のターゲット設定などを管理する API サーバー。（今後の拡張用に設計）
+- **自動実行 Functions:**
+  - Firebase Functions 上で稼働するメインロジック。GitHub Actions からの HTTP リクエストをトリガーに、Firestore からアカウント情報を取得し、自動操作を実行します。
+- **ブラウザ操作層 (Puppeteer Core):**
+  - 実際のブラウザ操作（ログイン、フォロー、データ収集など）を行うモジュール。
 
-- Document ID: accountId (string or hashed email)
-- Fields:
-  - email (string)
-  - password (string)
-  - cookie (string, base64)
-  - createdAt (timestamp)
-  - updatedAt (timestamp)
+---
 
-### Subcollection: follow_list
+## ✨ 技術的ハイライト・工夫した点 (Technical Highlights)
 
-- Document ID: 0, 1, 2, ...
-- Fields:
-  - users (Array of up to 10,000 objects)
-    - name (string)
-    - followDate (timestamp)
-    - didUnfollow (boolean)
-    - unfollowDate (timestamp, optional)
+### 1. ゼロコスト運用の実現
 
-## Usage
+**Firebase の無料枠**と**GitHub Actions の Cron 機能**を組み合わせることで、サーバー維持コストを完全にゼロに抑えました。GitHub Actions から 1 時間に 1 度 Functions の HTTP エンドポイントを叩き、それをトリガーとして内部スケジュールのロジックが起動する仕組みを構築しました。
 
-### Saving Cookies for Multiple Accounts
+### 2. 高度なセッション管理によるログインプロセスの効率化
 
-```bash
-node scripts/saveCookies.js
-```
+最も困難だったログイン認証プロセスに対し、初回ログイン時に取得した Cookie を Firestore に保存する手法を実装しました。
 
-This will process all accounts defined in your `.env` file.
+- **再ログインの高速化:** 2 回目以降の起動時は保存した Cookie をインジェクトすることで、ID/PW 入力や 2 段階認証のプロセスをスキップし、高速かつ安定的にセッションを確立します。
+- **通信量の最適化:** 全ての Cookie を保存するのではなく、セッション維持に必要な最小限の Cookie を選別して保存することで、Firestore との通信データ量を削減しました。
 
-### Logging in with Cookies
+### 3. 型安全なモノレポ風のコードベース
 
-```bash
-node scripts/loginWithCookies.js
-```
+プロジェクト全体で TypeScript を採用し、`types`ディレクトリで共通の型定義を管理しています。これにより、サーバー、Functions、ブラウザ操作層の間でのデータの受け渡しが安全になり、開発効率とコードの堅牢性を大幅に向上させました。
 
-This will log in to all accounts specified in the `ACCOUNT_IDS` environment variable.
+### 4. デバッグ容易性の確保
 
-### Following and Unfollowing Users
+サーバーレス環境でのブラウザ操作はデバッグが困難ですが、操作の途中で予期せぬエラーが発生した場合、その瞬間のスクリーンショットを撮影する機能を実装しました。これにより、問題発生時の状況を視覚的に把握でき、迅速な原因特定が可能になります。
 
-```bash
-node scripts/followManager.js
-```
+---
 
-This will follow and unfollow users specified in the `USERS_TO_FOLLOW` and `USERS_TO_UNFOLLOW` environment variables.
+## 🚀 主な機能 (Features)
 
-## Environment Variables
+- **ステートフルなアカウント管理:** 複数アカウントの認証情報や Cookie を Firestore で安全に管理。
+- **動的なターゲット分析とインタラクション:** 指定されたユーザーのフォロワーリストを分析し、特定の条件に基づいて優先順位を決定してインタラクションを実行。
+- **インタラクション履歴の永続化:** 一度インタラクションを行ったユーザーを記憶し、重複したアプローチを避ける仕組み。
+- **時間差のある関係性管理:** フォローバックのないユーザーを数日後に自動で識別し、リストをクリーンに保つ機能。
+- **Twitter API による自動投稿機能:**
+  - ブラウザ自動化とは別に、Twitter の公式 API を利用した合法的な自動投稿ボットのテンプレートコードも実装。ルールに基づいた自動化にも対応。
 
-- `TWITTER_USERNAME`, `TWITTER_PASSWORD`: Default account credentials
-- `ACCOUNT1_EMAIL`, `ACCOUNT1_PASSWORD`, etc.: Additional account credentials
-- `ACCOUNT_IDS`: Comma-separated list of account IDs to use
-- `USERS_TO_FOLLOW`: Comma-separated list of usernames to follow
-- `USERS_TO_UNFOLLOW`: Comma-separated list of usernames to unfollow
-- `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`: Firebase credentials
+---
 
-## Dependencies
+## 🌱 今後の展望 (Roadmap)
 
-- puppeteer: For browser automation
-- dotenv: For environment variable management
-- firebase-admin: For Firestore database access
+- **[挑戦中の課題] GUI 環境での実行:**
 
-## Deployment
+  - 当初の目標であった、GUI（ヘッドフルモード）のブラウザをクラウド VM 上で実行する構成に挑戦中です。これには仮想ディスプレイ（Xvfb）の設定、リソース（メモリ/CPU）管理、コスト最適化など、DevOps 領域の新たな課題が伴います。サーバーレスでの安定稼働で得た知見を元に、これらの課題解決に取り組んでいきたいと考えています。
 
-This project is designed to be deployed on Railway cloud service. When deploying:
+- **[ ] セキュリティの強化:**
 
-1. Set up a new project on Railway
-2. Connect your GitHub repository
-3. Configure the environment variables in Railway's dashboard
-4. Deploy the application
+  - アカウント情報を Firestore に保存する際、暗号化キーを用いて暗号化する。暗号キー自体は**Google Secrets Manager**で安全に管理する。
 
-## Security Considerations
+- **[ ] 設定管理 UI の実装:**
 
-- Passwords are stored in Firestore. In a production environment, consider encrypting them.
-- Cookies are stored as base64 strings in Firestore.
-- Environment variables should be kept secure and never committed to version control.
+  - 現在はコード内部で管理している各種設定を、Web UI から簡単に追加・編集できる機能を実装する。
+
+- **[ ] エラー通知機能の強化:**
+  - エラー発生時にスクリーンショットをローカル保存するだけでなく、Slack や Discord に通知を送信する仕組みを構築する。
+
+---
+
+## ⚠️ 免責事項 (Disclaimer)
+
+**本プロジェクトは、あくまで Web オートメーション技術の学習と研究を目的として作成されたものです。**
+
+本コードの使用により、対象となるサービスの利用規約に違反する可能性があります。実際のサービスに対して本コードを使用し、アカウントの凍結やその他のいかなる損害が発生した場合でも、作者は一切の責任を負いません。自己責任においてご利用ください。
