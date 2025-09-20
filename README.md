@@ -5,7 +5,7 @@
 ![Puppeteer](https://img.shields.io/badge/Puppeteer-40B5A4?logo=puppeteer&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=github-actions&logoColor=white)
 
-## 概要 (Overview)
+## 概要
 
 本プロジェクトは、**クラウド上で安全かつ安定的にヘッドレスブラウザを稼働させる**ための技術的課題を探究する、学習目的のアプリケーションです。
 
@@ -13,7 +13,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## 💡 コンセプト・背景 (Concept & Background)
+##コンセプト・背景
 
 当初の構想では、ヘッドフルモード（GUI 表示あり）のブラウザをクラウド VM 上で実行し、操作状況をリアルタイムに監視できる環境の構築を目指していました。しかし、これには仮想ディスプレイ（Xvfb）の設定やリソース管理の複雑さ、常時稼働に伴うコストといった技術的ハードルが存在します。
 
@@ -35,7 +35,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## 🏛️ アーキテクチャ (Architecture)
+## アーキテクチャ
 
 本システムは、責務に応じて 3 つの主要コンポーネントに分割されています。これにより、コードの見通しが良くなり、各機能の独立性が高まっています。
 
@@ -48,7 +48,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## ✨ 技術的ハイライト・工夫した点 (Technical Highlights)
+## 技術的に工夫した点
 
 ### 1. ゼロコスト運用の実現
 
@@ -71,7 +71,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## 🚀 主な機能 (Features)
+## 主な機能
 
 - **ステートフルなアカウント管理:** 複数アカウントの認証情報や Cookie を Firestore で安全に管理。
 - **動的なターゲット分析とインタラクション:** 指定されたユーザーのフォロワーリストを分析し、特定の条件に基づいて優先順位を決定してインタラクションを実行。
@@ -82,7 +82,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## 🌱 今後の展望 (Roadmap)
+## 今後の展望
 
 - **[挑戦中の課題] GUI 環境での実行:**
 
@@ -101,7 +101,7 @@ Puppeteer を Firebase Functions 上で実行し、動的なウェブサイト�
 
 ---
 
-## ⚠️ 免責事項 (Disclaimer)
+## 注意事項
 
 **本プロジェクトは、あくまで Web オートメーション技術の学習と研究を目的として作成されたものです。**
 
